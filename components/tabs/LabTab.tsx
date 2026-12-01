@@ -73,40 +73,41 @@ interface RowDef {
   isExtra?: boolean;
 }
 
+const HIV_VL_OPTIONS = ['<13.2', '<20', '20', '0'];
 const TPT_OPTIONS = ['3HP', '1HP', '3HR', '6INH', '9INH', '4R'];
 const SEROLOGY_OPTIONS = ['Positive', 'Negative', 'Inconclusive'];
 const VDRL_OPTIONS = ['NR', '1:2', '1:4', '1:8', '1:16', '1:32'];
 
 const ROWS: RowDef[] = [
   // Exact 15 rows matching reference table order
-  { key: 'cd4', label: 'CD4', inputType: 'number', placeholder: 'e.g. 350', linkedLabel: 'HIV' },
-  { key: 'cd4Percent', label: 'CD4 %', inputType: 'number', placeholder: 'e.g. 25', linkedLabel: 'HIV' },
-  { key: 'hivVl', label: 'HIV VL', inputType: 'text', placeholder: 'e.g. 0, 20, <20', linkedLabel: 'HIV' },
+  { key: 'cd4', label: 'CD4', inputType: 'number', placeholder: 'CD4', linkedLabel: 'HIV' },
+  { key: 'cd4Percent', label: 'CD4 %', inputType: 'number', placeholder: 'CD4 %', linkedLabel: 'HIV' },
+  { key: 'hivVl', label: 'HIV VL', inputType: 'datalist', options: HIV_VL_OPTIONS, placeholder: 'HIV VL', linkedLabel: 'HIV' },
   { key: 'hbsag', label: 'HbsAg', inputType: 'select', options: SEROLOGY_OPTIONS, linkedLabel: 'HBV' },
   { key: 'antiHcv', label: 'Anti-HCV', inputType: 'select', options: SEROLOGY_OPTIONS, linkedLabel: 'HCV' },
   { key: 'hcvAb', label: 'HCV-Ab', inputType: 'select', options: SEROLOGY_OPTIONS, linkedLabel: 'HCV' },
-  { key: 'hcvPreVl', label: 'HCV viral load ก่อนการรักษา', inputType: 'text', placeholder: 'e.g. 100000', linkedLabel: 'HCV' },
-  { key: 'hcvPostVl', label: 'HCV viral load หลังการรักษา', inputType: 'text', placeholder: 'e.g. 0, Not Detected', linkedLabel: 'HCV' },
-  { key: 'vdrl', label: 'VDRL', inputType: 'datalist', options: VDRL_OPTIONS, placeholder: 'NR / 1:2 - 1:32' },
-  { key: 'tpha', label: 'TPHA', inputType: 'datalist', options: SEROLOGY_OPTIONS, placeholder: 'Positive / Negative' },
-  { key: 'cryptoAg', label: 'CryptoAg', inputType: 'datalist', options: SEROLOGY_OPTIONS, placeholder: 'Positive / Negative' },
-  { key: 'tst', label: 'TST', inputType: 'datalist', options: ['Positive', 'Negative'], placeholder: 'Positive / Negative' },
-  { key: 'cr', label: 'Cr', inputType: 'text', placeholder: 'e.g. 0.8' },
+  { key: 'hcvPreVl', label: 'HCV viral load ก่อนการรักษา', inputType: 'text', placeholder: 'HCV viral load ก่อนการรักษา', linkedLabel: 'HCV' },
+  { key: 'hcvPostVl', label: 'HCV viral load หลังการรักษา', inputType: 'text', placeholder: 'HCV viral load หลังการรักษา', linkedLabel: 'HCV' },
+  { key: 'vdrl', label: 'VDRL', inputType: 'datalist', options: VDRL_OPTIONS, placeholder: 'VDRL' },
+  { key: 'tpha', label: 'TPHA', inputType: 'datalist', options: SEROLOGY_OPTIONS, placeholder: 'TPHA' },
+  { key: 'cryptoAg', label: 'CryptoAg', inputType: 'datalist', options: SEROLOGY_OPTIONS, placeholder: 'CryptoAg' },
+  { key: 'tst', label: 'TST', inputType: 'datalist', options: ['Positive', 'Negative'], placeholder: 'TST' },
+  { key: 'cr', label: 'Cr', inputType: 'text', placeholder: 'Cr' },
   { key: 'prep', label: 'PrEP', inputType: 'checkbox', linkedLabel: 'PrEP' },
   { key: 'npep', label: 'NPEP', inputType: 'checkbox', linkedLabel: 'PEP' },
-  { key: 'tpt', label: 'TPT', inputType: 'datalist', options: TPT_OPTIONS, placeholder: 'เช่น 3HP, 1HP', linkedLabel: 'TPT' },
+  { key: 'tpt', label: 'TPT', inputType: 'datalist', options: TPT_OPTIONS, placeholder: 'TPT', linkedLabel: 'TPT' },
   // Additional lab fields from lab_records & HBV
-  { key: 'hbvVl', label: 'HBV Viral Load', inputType: 'text', placeholder: 'e.g. 1,500 IU/mL', linkedLabel: 'HBV', isExtra: true },
+  { key: 'hbvVl', label: 'HBV Viral Load', inputType: 'text', placeholder: 'HBV Viral Load', linkedLabel: 'HBV', isExtra: true },
   { key: 'antiHbs', label: 'Anti-HBs', inputType: 'select', options: ['Positive', 'Negative'], isExtra: true },
-  { key: 'fbs', label: 'FBS (mg/dL)', inputType: 'text', placeholder: 'e.g. 95', isExtra: true },
-  { key: 'alt', label: 'ALT (U/L)', inputType: 'text', placeholder: 'e.g. 25', isExtra: true },
-  { key: 'chol', label: 'Cholesterol (mg/dL)', inputType: 'text', placeholder: 'e.g. 180', isExtra: true },
-  { key: 'tg', label: 'TG (mg/dL)', inputType: 'text', placeholder: 'e.g. 120', isExtra: true },
-  { key: 'hdl', label: 'HDL (mg/dL)', inputType: 'text', placeholder: 'e.g. 50', isExtra: true },
-  { key: 'ldl', label: 'LDL (mg/dL)', inputType: 'text', placeholder: 'e.g. 110', isExtra: true },
-  { key: 'cbc', label: 'CBC', inputType: 'textarea', placeholder: 'Hb, Hct, WBC, Plt...', isExtra: true },
-  { key: 'cxr', label: 'CXR', inputType: 'textarea', placeholder: 'ผล CXR...', isExtra: true },
-  { key: 'drResistance', label: 'Dr resistance profile', inputType: 'textarea', placeholder: 'ระบุผลดื้อยา...', isExtra: true },
+  { key: 'fbs', label: 'FBS (mg/dL)', inputType: 'text', placeholder: 'FBS (mg/dL)', isExtra: true },
+  { key: 'alt', label: 'ALT (U/L)', inputType: 'text', placeholder: 'ALT (U/L)', isExtra: true },
+  { key: 'chol', label: 'Cholesterol (mg/dL)', inputType: 'text', placeholder: 'Cholesterol (mg/dL)', isExtra: true },
+  { key: 'tg', label: 'TG (mg/dL)', inputType: 'text', placeholder: 'TG (mg/dL)', isExtra: true },
+  { key: 'hdl', label: 'HDL (mg/dL)', inputType: 'text', placeholder: 'HDL (mg/dL)', isExtra: true },
+  { key: 'ldl', label: 'LDL (mg/dL)', inputType: 'text', placeholder: 'LDL (mg/dL)', isExtra: true },
+  { key: 'cbc', label: 'CBC', inputType: 'textarea', placeholder: 'CBC', isExtra: true },
+  { key: 'cxr', label: 'CXR', inputType: 'textarea', placeholder: 'CXR', isExtra: true },
+  { key: 'drResistance', label: 'Dr resistance profile', inputType: 'textarea', placeholder: 'Dr resistance profile', isExtra: true },
 ];
 
 const hasValue = (val: unknown): boolean => {
@@ -295,7 +296,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   );
   const [editingOriginalDate, setEditingOriginalDate] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<ColumnData | null>(null);
-  const [showExtraLabs, setShowExtraLabs] = useState<boolean>(false);
+  const [showExtraLabs, setShowExtraLabs] = useState<boolean>(true);
   const [conflictAlert, setConflictAlert] = useState<ConflictAlert | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<FeedbackBanner | null>(null);
   const [pendingDeleteDate, setPendingDeleteDate] = useState<string | null>(null);
@@ -436,16 +437,10 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     });
   }, [patient]);
 
-  // Automatically reveal extra lab rows if any column already has extra lab data
-  const hasAnyExtraData = useMemo(() => {
-    const extraKeys = ROWS.filter(r => r.isExtra).map(r => r.key);
-    return columns.some(col => extraKeys.some(k => hasValue(col[k])));
-  }, [columns]);
-
   const visibleRows = useMemo(() => {
-    if (showExtraLabs || hasAnyExtraData) return ROWS;
+    if (showExtraLabs) return ROWS;
     return ROWS.filter(r => !r.isExtra);
-  }, [showExtraLabs, hasAnyExtraData]);
+  }, [showExtraLabs]);
 
   // Reset form states and scroll left when switching patient
   useEffect(() => {
@@ -1092,12 +1087,18 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
           ref={attachEditRef}
           value={strVal}
           onChange={e => onFieldChange(row.key, e.target.value)}
-          className={`w-full px-1.5 py-1 text-xs border rounded focus:outline-none ${borderRingClass}`}
+          className={`w-full px-1.5 py-1 text-xs border rounded focus:outline-none ${strVal === '' ? 'text-slate-400' : 'text-slate-900'} ${borderRingClass}`}
         >
-          <option value="">-</option>
-          {hasCustom && <option value={strVal}>{strVal}</option>}
+          <option value="" className="text-slate-500">
+            {row.label}
+          </option>
+          {hasCustom && (
+            <option value={strVal} className="text-slate-900">
+              {strVal}
+            </option>
+          )}
           {options.map(opt => (
-            <option key={opt} value={opt}>
+            <option key={opt} value={opt} className="text-slate-900">
               {opt}
             </option>
           ))}
@@ -1618,15 +1619,13 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!hasAnyExtraData && (
-              <button
-                type="button"
-                onClick={() => setShowExtraLabs(prev => !prev)}
-                className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
-              >
-                {showExtraLabs ? 'ซ่อน Lab เพิ่มเติม' : 'แสดง Lab เพิ่มเติม'}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowExtraLabs(prev => !prev)}
+              className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+            >
+              {showExtraLabs ? 'ซ่อน Lab เพิ่มเติม' : 'แสดง Lab เพิ่มเติม'}
+            </button>
             <button
               type="button"
               onClick={handleExportPdf}

@@ -285,7 +285,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="bg-gray-50 min-h-screen text-gray-900 font-sans">
+    <div className="bg-gray-50 min-h-screen text-gray-900 font-sans print:bg-white print:min-h-0">
       <Sidebar 
         activeView={view} 
         onChangeView={handleChangeView}
@@ -293,8 +293,8 @@ const App: React.FC = () => {
         onNotificationClick={handleSelectPatient}
         onLogout={handleLogout}
       />
-      <main className="pt-16 pb-20 md:pb-0">
-        <div className="animate-fade-in-up">
+      <main className="pt-16 pb-20 md:pb-0 print:pt-0 print:pb-0">
+        <div className="animate-fade-in-up print:animate-none">
             {renderContent()}
         </div>
       </main>

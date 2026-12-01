@@ -1,5 +1,10 @@
 {
   "name": "ID Clinic - Patient Management",
   "description": "A web application for managing patient records at the ID Clinic, including general information, treatment history, and various medical test results.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

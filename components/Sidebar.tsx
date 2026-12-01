@@ -107,7 +107,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onChangeView, noti
   return (
     <>
         {/* Mobile Top Header */}
-        <header className="md:hidden fixed top-0 left-0 w-full h-16 bg-white/90 backdrop-blur-md border-b border-slate-200 flex items-center justify-between px-4 z-50">
+        <header className="md:hidden fixed top-0 left-0 w-full h-16 bg-white/90 backdrop-blur-md border-b border-slate-200 flex items-center justify-between px-4 z-50 print:hidden">
              <div className="flex items-center">
                 <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl h-9 w-9 flex items-center justify-center text-white font-bold text-sm shadow-sm">
                     ID
@@ -123,7 +123,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onChangeView, noti
         </header>
 
         {/* Desktop Header / Mobile Bottom Nav */}
-        <header className="fixed bottom-0 md:top-0 left-0 w-full md:h-20 h-16 bg-white border-t md:border-t-0 md:border-b border-slate-200 flex items-center z-50 shadow-sm md:shadow-none transition-all">
+        <header className="fixed bottom-0 md:top-0 left-0 w-full md:h-20 h-16 bg-white border-t md:border-t-0 md:border-b border-slate-200 flex items-center z-50 shadow-sm md:shadow-none transition-all print:hidden">
             <div className="w-full max-w-7xl mx-auto flex items-center justify-between md:px-8 px-2 h-full">
 
                 {/* Logo and Title - Desktop only */}

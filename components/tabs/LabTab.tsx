@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
 import {
   Patient,
   LabRecord,
@@ -7,8 +9,15 @@ import {
   HbsAgTest,
   HcvTest,
 } from '../../types';
-import { BeakerIcon, EditIcon, TrashIcon } from '../icons';
-import { formatThaiDateBE, toLocalISOString } from '../utils';
+import { BeakerIcon, DownloadIcon, EditIcon, PrinterIcon, TrashIcon } from '../icons';
+import {
+  calculateAge,
+  calculatePatientStatus,
+  formatThaiCitizenId,
+  formatThaiDateBE,
+  formatThaiPhoneNumber,
+  toLocalISOString,
+} from '../utils';
 import { DateInput } from '../DateInput';
 
 interface LabTabProps {
@@ -290,10 +299,12 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   const [conflictAlert, setConflictAlert] = useState<ConflictAlert | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<FeedbackBanner | null>(null);
   const [pendingDeleteDate, setPendingDeleteDate] = useState<string | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
 
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const colHeaderRefs = useRef<Record<string, HTMLTableCellElement | null>>({});
   const editCellRefs = useRef<Partial<Record<FieldKey, HTMLElement | null>>>({});
+  const pdfPagesContainerRef = useRef<HTMLDivElement>(null);
 
   // Build unified columns from all linked data sources
   const columns = useMemo<ColumnData[]>(() => {
@@ -1214,12 +1225,383 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     );
   };
 
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleExportPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      if (document.fonts?.ready) {
+        await document.fonts.ready;
+      }
+      await new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+
+      const container = pdfPagesContainerRef.current;
+      if (!container) {
+        throw new Error('ไม่พบส่วนสำหรับสร้างไฟล์ PDF');
+      }
+
+      const pageNodes: HTMLElement[] = Array.from(
+        container.querySelectorAll<HTMLElement>('[data-lab-pdf-page]')
+      );
+      if (pageNodes.length === 0) {
+        throw new Error('ไม่มีหน้าข้อมูลสำหรับสร้างไฟล์ PDF');
+      }
+
+      const pdf = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+      });
+
+      const pageWidthMm = 297;
+      const pageHeightMm = 210;
+      const marginMm = 8;
+      const maxRenderWidthMm = pageWidthMm - marginMm * 2;
+      const maxRenderHeightMm = pageHeightMm - marginMm * 2;
+
+      for (let i = 0; i < pageNodes.length; i += 1) {
+        const canvas = await html2canvas(pageNodes[i], {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          logging: false,
+        });
+
+        const imgData = canvas.toDataURL('image/png');
+        const scale = Math.min(
+          maxRenderWidthMm / canvas.width,
+          maxRenderHeightMm / canvas.height
+        );
+        const renderWidth = canvas.width * scale;
+        const renderHeight = canvas.height * scale;
+        const offsetX = (pageWidthMm - renderWidth) / 2;
+
+        if (i > 0) {
+          pdf.addPage('a4', 'landscape');
+        }
+        pdf.addImage(imgData, 'PNG', offsetX, marginMm, renderWidth, renderHeight);
+      }
+
+      const safeHn = (patient.hn || String(patient.id)).replace(/[^a-zA-Z0-9_-]/g, '_');
+      pdf.save(`Lab_HN_${safeHn}.pdf`);
+      setFeedbackBanner({
+        type: 'success',
+        message: 'สร้างและดาวน์โหลดไฟล์ PDF เรียบร้อยแล้ว',
+      });
+    } catch (error) {
+      console.error('Failed to export Lab PDF:', error);
+      setFeedbackBanner({
+        type: 'error',
+        message: 'ไม่สามารถสร้างไฟล์ PDF ได้ กรุณาลองใหม่อีกครั้ง หรือใช้ปุ่มพิมพ์',
+      });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  const patientFullName =
+    [patient.title, patient.firstName, patient.lastName].filter(Boolean).join(' ') || '-';
+  const patientAge = calculateAge(patient.dob);
+  const patientAgeText = typeof patientAge === 'number' ? `${patientAge} ปี` : '-';
+  const patientSexAndAge = `${patient.sex || '-'} / ${patientAgeText}`;
+  const patientStatus = calculatePatientStatus(patient) || patient.status || '-';
+  const patientCidFormatted = formatThaiCitizenId(patient.cid) || '-';
+  const patientPhoneFormatted = formatThaiPhoneNumber(patient.phone) || '-';
+  const patientDobFormatted = patient.dob ? formatThaiDateBE(patient.dob) : '-';
+  const patientNextApptFormatted = patient.nextAppointmentDate
+    ? formatThaiDateBE(patient.nextAppointmentDate)
+    : '-';
+  const patientUnderlyingText =
+    patient.underlyingDiseases && patient.underlyingDiseases.length > 0
+      ? patient.underlyingDiseases.join(', ')
+      : '';
+  const printDateText = formatThaiDateBE(toLocalISOString(new Date()));
+
+  const COLS_PER_PRINT_PAGE = 8;
+  const printColumnPages = useMemo<ColumnData[][]>(() => {
+    if (columns.length === 0) return [[]];
+    const pages: ColumnData[][] = [];
+    for (let i = 0; i < columns.length; i += COLS_PER_PRINT_PAGE) {
+      pages.push(columns.slice(i, i + COLS_PER_PRINT_PAGE));
+    }
+    return pages;
+  }, [columns]);
+
+  const renderPrintableCheckmark = () => (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      className="w-3.5 h-3.5 mx-auto text-emerald-700"
+      aria-label="มารับบริการ"
+    >
+      <rect
+        x="1.5"
+        y="1.5"
+        width="13"
+        height="13"
+        rx="2.5"
+        fill="#ecfdf5"
+        stroke="#059669"
+        strokeWidth="1.25"
+      />
+      <path
+        d="M4.5 8.2L7 10.7L11.5 5.5"
+        stroke="#059669"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+
+  const renderPrintCellContent = (row: RowDef, col: ColumnData) => {
+    if (row.inputType === 'checkbox') {
+      return col[row.key] ? (
+        renderPrintableCheckmark()
+      ) : (
+        <div className="w-full text-center text-slate-400">-</div>
+      );
+    }
+
+    const rawVal = col[row.key];
+    if (!hasValue(rawVal)) {
+      return <div className="w-full text-center text-slate-400">-</div>;
+    }
+
+    const strVal = String(rawVal);
+    const tone = getLabResultTone(row.key, strVal);
+    const isNumeric = /^-?\d+(\.\d+)?$/.test(strVal.trim());
+    const toneClass =
+      tone === 'abnormal'
+        ? 'text-rose-700 font-semibold'
+        : tone === 'favorable'
+        ? 'text-emerald-700 font-semibold'
+        : 'text-slate-800';
+
+    return (
+      <div
+        className={`w-full text-right whitespace-pre-wrap break-words ${
+          isNumeric ? 'font-medium tabular-nums' : ''
+        } ${toneClass}`}
+      >
+        {strVal}
+      </div>
+    );
+  };
+
+  const renderPrintPages = (forPdfCapture: boolean) => (
+    <div className={forPdfCapture ? 'space-y-6 bg-white' : 'space-y-0 bg-white'}>
+      {printColumnPages.map((pageCols, pageIdx) => {
+        const emptySlotCount = Math.max(0, COLS_PER_PRINT_PAGE - pageCols.length);
+        const totalTableCols = 1 + pageCols.length + emptySlotCount;
+
+        return (
+          <section
+            key={`print-page-${pageIdx}`}
+            data-lab-pdf-page={forPdfCapture ? 'true' : undefined}
+            className={`bg-white text-slate-900 break-inside-avoid ${
+              forPdfCapture
+                ? 'w-[1122px] p-5 border border-slate-200'
+                : 'w-full break-after-page last:break-after-auto'
+            }`}
+          >
+            {/* Document Report Header */}
+            <div className="flex items-start justify-between border-b-2 border-slate-800 pb-2 mb-2.5">
+              <div>
+                <h1 className="text-base font-bold text-slate-900 leading-tight">
+                  รายงานผลการตรวจทางห้องปฏิบัติการ (Lab Flowsheet)
+                </h1>
+                <p className="text-[11px] text-slate-600">
+                  ID Clinic Manager — คลินิกผู้ป่วยนอก
+                </p>
+              </div>
+              <div className="text-right text-[11px] text-slate-600 leading-snug">
+                <div>วันที่พิมพ์: {printDateText}</div>
+                <div className="font-semibold text-slate-800">
+                  หน้า {pageIdx + 1} / {printColumnPages.length}
+                </div>
+              </div>
+            </div>
+
+            {/* Essential Patient Personal Info Header */}
+            <div className="mb-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-[11px] text-slate-800">
+              <div className="grid grid-cols-4 gap-x-4 gap-y-1">
+                <div className="col-span-2 truncate">
+                  <span className="font-semibold text-slate-600">ชื่อ-สกุล: </span>
+                  <span className="font-bold text-slate-950 text-xs">{patientFullName}</span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-600">HN: </span>
+                  <span className="font-bold text-slate-950 tabular-nums">{patient.hn || '-'}</span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-600">เลขบัตรประชาชน: </span>
+                  <span className="font-semibold text-slate-900 tabular-nums">
+                    {patientCidFormatted}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="font-semibold text-slate-600">NAP ID: </span>
+                  <span className="font-medium text-slate-900 tabular-nums">
+                    {patient.napId || '-'}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-600">เพศ / อายุ: </span>
+                  <span className="font-medium text-slate-900">{patientSexAndAge}</span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-600">วันเกิด: </span>
+                  <span className="font-medium text-slate-900 tabular-nums">
+                    {patientDobFormatted}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-600">เบอร์โทรศัพท์: </span>
+                  <span className="font-medium text-slate-900 tabular-nums">
+                    {patientPhoneFormatted}
+                  </span>
+                </div>
+
+                <div className="col-span-2 truncate">
+                  <span className="font-semibold text-slate-600">สิทธิการรักษา: </span>
+                  <span className="font-medium text-slate-900">
+                    {patient.healthcareScheme || '-'}
+                  </span>
+                </div>
+                <div className="col-span-2 truncate">
+                  <span className="font-semibold text-slate-600">วันนัดถัดไป / สถานะ: </span>
+                  <span className="font-medium text-slate-900 tabular-nums">
+                    {patientNextApptFormatted} ({patientStatus})
+                  </span>
+                </div>
+
+                {patientUnderlyingText && (
+                  <div className="col-span-4 truncate border-t border-slate-200 pt-1 mt-0.5">
+                    <span className="font-semibold text-slate-600">โรคประจำตัว: </span>
+                    <span className="font-medium text-slate-900">{patientUnderlyingText}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Printable Flowsheet Table */}
+            <table className="w-full table-fixed border-collapse text-[11px]">
+              <thead>
+                <tr className="bg-slate-200 text-slate-900">
+                  <th className="w-[148px] border border-slate-400 px-2 py-1.5 text-left font-bold">
+                    รายการตรวจ / วันที่
+                  </th>
+                  {pageCols.map(col => (
+                    <th
+                      key={`print-head-${pageIdx}-${col.date}`}
+                      className="border border-slate-400 px-1.5 py-1.5 text-center font-bold tabular-nums whitespace-nowrap"
+                    >
+                      {formatThaiDateBE(col.date)}
+                    </th>
+                  ))}
+                  {Array.from({ length: emptySlotCount }).map((_, emptyIdx) => (
+                    <th
+                      key={`print-head-empty-${pageIdx}-${emptyIdx}`}
+                      className="border border-slate-400 px-1.5 py-1.5 text-center font-medium text-slate-400"
+                    >
+                      -
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {pageCols.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={totalTableCols}
+                      className="border border-slate-300 px-4 py-8 text-center text-slate-500"
+                    >
+                      ยังไม่มีข้อมูลผล Lab สำหรับผู้ป่วยรายนี้
+                    </td>
+                  </tr>
+                ) : (
+                  visibleRows.map((row, rowIdx) => {
+                    const prevRow = rowIdx > 0 ? visibleRows[rowIdx - 1] : null;
+                    const showExtraDivider = row.isExtra && (!prevRow || !prevRow.isExtra);
+                    const isStriped = rowIdx % 2 === 1;
+
+                    return (
+                      <React.Fragment key={`print-row-${pageIdx}-${row.key}`}>
+                        {showExtraDivider && (
+                          <tr className="bg-slate-100">
+                            <td
+                              colSpan={totalTableCols}
+                              className="border border-slate-300 px-2 py-1 text-[10px] font-bold text-slate-700"
+                            >
+                              ผลตรวจทางห้องปฏิบัติการเพิ่มเติม
+                            </td>
+                          </tr>
+                        )}
+                        <tr className={isStriped ? 'bg-slate-50' : 'bg-white'}>
+                          <td
+                            className={`border border-slate-300 px-2 py-1 font-bold text-slate-900 leading-tight ${
+                              isStriped ? 'bg-slate-100' : 'bg-slate-50/70'
+                            }`}
+                          >
+                            {row.label}
+                          </td>
+                          {pageCols.map(col => (
+                            <td
+                              key={`print-cell-${pageIdx}-${row.key}-${col.date}`}
+                              className="border border-slate-300 px-1.5 py-1 align-middle"
+                            >
+                              {renderPrintCellContent(row, col)}
+                            </td>
+                          ))}
+                          {Array.from({ length: emptySlotCount }).map((_, emptyIdx) => (
+                            <td
+                              key={`print-cell-empty-${pageIdx}-${row.key}-${emptyIdx}`}
+                              className="border border-slate-300 px-1.5 py-1 text-center text-slate-300"
+                            >
+                              -
+                            </td>
+                          ))}
+                        </tr>
+                      </React.Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+
+            {/* Print Footer Legend */}
+            <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500">
+              <div className="flex items-center gap-4">
+                <span>
+                  <span className="font-semibold text-rose-700">ตัวสีแดง</span> = ค่าผิดปกติ /
+                  Positive
+                </span>
+                <span>
+                  <span className="font-semibold text-emerald-700">ตัวสีเขียว</span> = ค่าปกติ /
+                  Negative / ควบคุมได้ดี
+                </span>
+              </div>
+              <span>เรียงผลจากวันที่ล่าสุดไปเก่าสุด (ซ้าย → ขวา)</span>
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+
   const totalRenderedCols = columns.length + 1; // Always includes pinned add-new column
   const isEditingExisting = editingOriginalDate !== null;
 
   return (
     <div className="space-y-3">
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 w-full">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 w-full print:hidden">
         {/* Top Toolbar */}
         <div className="px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60 rounded-t-2xl">
           <div className="flex items-center gap-2.5">
@@ -1246,6 +1628,23 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                 {showExtraLabs ? 'ซ่อน Lab เพิ่มเติม' : 'แสดง Lab เพิ่มเติม'}
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              disabled={isExportingPdf}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 disabled:opacity-60 disabled:cursor-wait transition-colors"
+            >
+              <DownloadIcon className="w-3.5 h-3.5" />
+              <span>{isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1F8F66] border border-[#1F8F66] rounded-lg hover:bg-[#187553] hover:border-[#187553] whitespace-nowrap transition-colors"
+            >
+              <PrinterIcon className="w-3.5 h-3.5" />
+              <span>พิมพ์</span>
+            </button>
           </div>
         </div>
 
@@ -1589,6 +1988,20 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
           </table>
         </div>
       </div>
+
+      {/* Native Browser Print View (A4 Landscape, hidden on screen) */}
+      <div className="hidden print:block">{renderPrintPages(false)}</div>
+
+      {/* Off-screen Container for PDF Export Capture */}
+      {isExportingPdf && (
+        <div
+          ref={pdfPagesContainerRef}
+          className="fixed -left-[12000px] top-0 pointer-events-none bg-white"
+          aria-hidden="true"
+        >
+          {renderPrintPages(true)}
+        </div>
+      )}
     </div>
   );
 };

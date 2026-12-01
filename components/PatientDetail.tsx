@@ -157,9 +157,9 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
   };
 
   return (
-    <div className="p-6 md:p-10 max-w-7xl mx-auto">
+    <div className="p-6 md:p-10 max-w-7xl mx-auto print:p-0 print:max-w-none">
       {/* Back Button & Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4 print:hidden">
         <div>
             <button 
                 onClick={onBack} 
@@ -184,7 +184,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
       </div>
 
       {/* Tabs Navigation */}
-      <div className="border-b border-slate-200 mb-8 overflow-x-auto">
+      <div className="border-b border-slate-200 mb-8 overflow-x-auto print:hidden">
         <nav className="-mb-px flex space-x-1" aria-label="Tabs">
           {tabs.map(tab => {
             const hasIcon = 'icon' in tab;
@@ -215,7 +215,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
       </div>
 
       {/* Content Area */}
-      <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div className="animate-in fade-in slide-in-from-bottom-2 duration-300 print:animate-none">
         {renderTabContent()}
       </div>
     </div>

@@ -2,11 +2,12 @@
 import React, { useState, useEffect } from 'react';
 import { Patient, PatientStatus } from '../../types';
 import { DisplayField, calculateAgeBreakdown, calculateDobFromAge, calculatePatientStatus, formatThaiCitizenId, formatThaiDateBE, formatThaiPhoneNumber, inputClass, labelClass } from '../utils';
-import { EditIcon } from '../icons';
+import { EditIcon, IdCardIcon } from '../icons';
 import { ThaiAddressSelector } from '../ThaiAddressSelector';
 import { DateInput } from '../DateInput';
 import { HospitalSearchableSelect } from '../HospitalSearchableSelect';
 import { HealthcareSchemeSearchableSelect } from '../HealthcareSchemeSearchableSelect';
+import { ThaiIdImportModal, ThaiIdExtractedData } from '../ThaiIdImportModal';
 
 interface GeneralInfoTabProps {
   patient: Patient;
@@ -20,6 +21,8 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
     const [formData, setFormData] = useState<Patient>(patient);
     const [age, setAge] = useState({ years: '', months: '', days: '' });
     const [isDeceased, setIsDeceased] = useState(false);
+    const [isIdImportOpen, setIsIdImportOpen] = useState(false);
+    const [idImportNotice, setIdImportNotice] = useState<string>('');
     
     useEffect(() => {
         if (editSection === null) {
@@ -129,6 +132,37 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
         setFormData(patient);
     };
 
+    const handleApplyThaiIdImport = (imported: ThaiIdExtractedData) => {
+        const base = editSection !== null ? formData : patient;
+        const cleanCid = (imported.cid || base.cid || '').replace(/\D/g, '').slice(0, 13);
+        const cleanPhone = (base.phone || '').replace(/\D/g, '').slice(0, 10);
+
+        const merged: Patient = {
+            ...base,
+            cid: cleanCid,
+            title: imported.title || base.title || '',
+            firstName: imported.firstName || base.firstName || '',
+            lastName: imported.lastName || base.lastName || '',
+            dob: imported.dob || base.dob || '',
+            sex: imported.sex || base.sex || '',
+            province: imported.province || base.province || '',
+            district: imported.district || base.district || '',
+            subdistrict: imported.subdistrict || base.subdistrict || '',
+            address: imported.address || base.address || '',
+            phone: cleanPhone,
+        };
+
+        setFormData(merged);
+        setAge(calculateAgeBreakdown(merged.dob));
+
+        if (editSection === null) {
+            onUpdate(merged);
+            setIdImportNotice('นำเข้าและบันทึกข้อมูลจากบัตรประชาชนเรียบร้อยแล้ว');
+        } else {
+            setIdImportNotice('กรอกข้อมูลจากบัตรประชาชนลงในแบบฟอร์มแล้ว กรุณากดบันทึกในส่วนที่กำลังแก้ไข');
+        }
+    };
+
     const currentCalculatedStatus = calculatePatientStatus(patient);
     const displayStatus = currentCalculatedStatus || '-';
 
@@ -160,6 +194,47 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
 
     return (
         <div className="space-y-6">
+            {/* Thai ID Card Import Bar */}
+            <div className="bg-white p-4 sm:px-6 rounded-lg shadow-sm border border-emerald-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                        <IdCardIcon className="w-5 h-5" />
+                    </div>
+                    <div>
+                        <p className="text-sm font-semibold text-gray-800">นำเข้าข้อมูลผู้ป่วยจากบัตรประชาชน</p>
+                        <p className="text-xs text-gray-500">อัปรูปหรือถ่ายภาพบัตรเพื่อกรอกเลขบัตร ชื่อ-สกุล วันเกิด เพศ และที่อยู่อัตโนมัติ</p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setIsIdImportOpen(true)}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 shadow-sm transition-colors shrink-0"
+                >
+                    <IdCardIcon className="w-4 h-4" />
+                    นำเข้าข้อมูลจากบัตรประชาชน
+                </button>
+            </div>
+
+            {idImportNotice && (
+                <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg text-sm flex items-center justify-between gap-3">
+                    <span>{idImportNotice}</span>
+                    <button
+                        type="button"
+                        onClick={() => setIdImportNotice('')}
+                        className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                    >
+                        ปิด
+                    </button>
+                </div>
+            )}
+
+            <ThaiIdImportModal
+                isOpen={isIdImportOpen}
+                onClose={() => setIsIdImportOpen(false)}
+                onApply={handleApplyThaiIdImport}
+                submitLabel={editSection === null ? 'บันทึกข้อมูลลงประวัติผู้ป่วย' : 'นำเข้าข้อมูลลงแบบฟอร์ม'}
+            />
+
             {/* 1. Identification Section */}
             <div className="bg-white p-6 rounded-lg shadow-sm">
                 <SectionHeader title="ข้อมูลระบุตัวตนผู้ป่วย (Patient Identification)" section="ID" />

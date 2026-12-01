@@ -19,6 +19,96 @@ interface ThaiAddressSelectorProps {
 
 // Cache data outside component to avoid re-fetching
 let cachedData: ThaiAddressSource[] | null = null;
+let pendingFetch: Promise<ThaiAddressSource[]> | null = null;
+
+export async function loadThaiAddressData(): Promise<ThaiAddressSource[]> {
+    if (cachedData) return cachedData;
+    if (!pendingFetch) {
+        pendingFetch = fetch('https://raw.githubusercontent.com/earthchie/jquery.Thailand.js/master/jquery.Thailand.js/database/raw_database/raw_database.json')
+            .then(async (response) => {
+                if (!response.ok) throw new Error('Failed to fetch address data');
+                const json = (await response.json()) as ThaiAddressSource[];
+                cachedData = json;
+                return json;
+            })
+            .finally(() => {
+                pendingFetch = null;
+            });
+    }
+    return pendingFetch;
+}
+
+function normalizeAdminToken(val: string, kind: 'province' | 'district' | 'subdistrict'): string {
+    let cleaned = (val || '').replace(/\s+/g, '').trim();
+    if (kind === 'province') {
+        cleaned = cleaned.replace(/^(?:จังหวัด|จ\.)/, '');
+        if (/^(?:กรุงเทพฯ?|กทม\.?)$/.test(cleaned)) return 'กรุงเทพมหานคร';
+    } else if (kind === 'district') {
+        cleaned = cleaned.replace(/^(?:อำเภอ|อ\.|เขต)/, '');
+    } else {
+        cleaned = cleaned.replace(/^(?:ตำบล|ต\.|แขวง)/, '');
+    }
+    return cleaned;
+}
+
+function findBestMatch(candidates: string[], target: string, provinceHint?: string): string {
+    if (!target || candidates.length === 0) return target;
+    const exact = candidates.find(c => c === target);
+    if (exact) return exact;
+
+    if (target === 'เมือง' && provinceHint) {
+        const mueangCandidate = candidates.find(c => c === `เมือง${provinceHint}`);
+        if (mueangCandidate) return mueangCandidate;
+    }
+
+    const strippedTarget = target.replace(/^[่-๋์ฯ]/g, '');
+    const startsOrIncludes = candidates.find(
+        c => c.includes(strippedTarget) || strippedTarget.includes(c)
+    );
+    return startsOrIncludes || target;
+}
+
+export async function matchThaiAddress(input: {
+    province?: string;
+    district?: string;
+    subdistrict?: string;
+}): Promise<{ province: string; district: string; subdistrict: string }> {
+    const rawProv = normalizeAdminToken(input.province || '', 'province');
+    const rawDist = normalizeAdminToken(input.district || '', 'district');
+    const rawSub = normalizeAdminToken(input.subdistrict || '', 'subdistrict');
+
+    try {
+        const dataset = await loadThaiAddressData();
+        const provinces = Array.from(new Set(dataset.map(d => d.province)));
+        const matchedProvince = rawProv ? findBestMatch(provinces, rawProv) : '';
+
+        const amphoePool = matchedProvince
+            ? Array.from(new Set(dataset.filter(d => d.province === matchedProvince).map(d => d.amphoe)))
+            : [];
+        const matchedDistrict = rawDist
+            ? (amphoePool.length ? findBestMatch(amphoePool, rawDist, matchedProvince) : rawDist)
+            : '';
+
+        const tambonPool = matchedProvince && matchedDistrict
+            ? Array.from(new Set(dataset.filter(d => d.province === matchedProvince && d.amphoe === matchedDistrict).map(d => d.district)))
+            : [];
+        const matchedSubdistrict = rawSub
+            ? (tambonPool.length ? findBestMatch(tambonPool, rawSub) : rawSub)
+            : '';
+
+        return {
+            province: matchedProvince,
+            district: matchedDistrict,
+            subdistrict: matchedSubdistrict,
+        };
+    } catch {
+        return {
+            province: rawProv,
+            district: rawDist,
+            subdistrict: rawSub,
+        };
+    }
+}
 
 // --- Reusable Searchable Select Component ---
 interface SearchableSelectProps {
@@ -148,21 +238,21 @@ export const ThaiAddressSelector: React.FC<ThaiAddressSelectorProps> = ({ subdis
             return;
         }
 
-        const fetchData = async () => {
-            try {
-                const response = await fetch('https://raw.githubusercontent.com/earthchie/jquery.Thailand.js/master/jquery.Thailand.js/database/raw_database/raw_database.json');
-                if (!response.ok) throw new Error('Failed to fetch address data');
-                const json = await response.json();
-                cachedData = json;
-                setData(json);
-            } catch (error) {
+        let isMounted = true;
+        loadThaiAddressData()
+            .then((json) => {
+                if (isMounted) setData(json);
+            })
+            .catch((error) => {
                 console.error("Error loading Thai address data:", error);
-            } finally {
-                setIsLoading(false);
-            }
-        };
+            })
+            .finally(() => {
+                if (isMounted) setIsLoading(false);
+            });
 
-        fetchData();
+        return () => {
+            isMounted = false;
+        };
     }, []);
 
     const provinces = useMemo(() => {

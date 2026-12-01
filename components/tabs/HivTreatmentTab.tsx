@@ -1,11 +1,23 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
 import { Patient, MedicalEvent, MedicalEventType } from '../../types';
 import { 
     ArtChangeIcon, MissedMedsIcon, InfectionIcon, ArtStartIcon, DiagnosisIcon, 
-    ProphylaxisIcon, LabResultIcon, OtherIcon, PlusIcon, EditIcon, TrashIcon
+    ProphylaxisIcon, LabResultIcon, OtherIcon, PlusIcon, EditIcon, TrashIcon, DownloadIcon, PrinterIcon
 } from '../icons';
-import { inputClass, labelClass, textareaClass, formatThaiDateBE, toLocalISOString } from '../utils';
+import {
+    inputClass,
+    labelClass,
+    textareaClass,
+    formatThaiDateBE,
+    toLocalISOString,
+    calculateAge,
+    calculatePatientStatus,
+    formatThaiCitizenId,
+    formatThaiPhoneNumber,
+} from '../utils';
 import { DateInput } from '../DateInput';
 
 // --- ARV Constants & Helper Components ---
@@ -227,6 +239,38 @@ const getCurrentArv = (history: MedicalEvent[]): string => {
         return arvEvents[0].details['เป็น'] || arvEvents[0].details['สูตรยา'] || 'N/A';
     }
     return '-';
+};
+
+const formatEventSummaryLine = (event: MedicalEvent): string => {
+    const parts: string[] = [];
+
+    if (event.type === MedicalEventType.OPPORTUNISTIC_INFECTION) {
+        const infectionsList = Array.isArray(event.details?.infections) ? event.details.infections : [];
+        const otherInfection = event.details?.['การติดเชื้ออื่นๆ'] || '';
+        const fullList = [...infectionsList];
+        if (otherInfection) fullList.push(String(otherInfection));
+        if (fullList.length === 0 && event.details?.['โรค']) {
+            fullList.push(String(event.details['โรค']));
+        }
+        if (fullList.length > 0) {
+            parts.push(`การติดเชื้อ: ${fullList.join(', ')}`);
+        }
+    }
+
+    if (event.details && typeof event.details === 'object') {
+        for (const [key, value] of Object.entries(event.details)) {
+            if (key === 'infections' || key === 'การติดเชื้ออื่นๆ' || key === 'อื่นๆ') continue;
+            if (event.type === MedicalEventType.OPPORTUNISTIC_INFECTION && key === 'โรค') continue;
+            if (value === true) {
+                parts.push(key);
+            } else if (value !== undefined && value !== null && String(value).trim() !== '') {
+                const cleanVal = String(value).replace(/\s*\r?\n+\s*/g, ', ').trim();
+                parts.push(`${key}: ${cleanVal}`);
+            }
+        }
+    }
+
+    return parts.length > 0 ? parts.join(' • ') : '-';
 };
 
 const getIconInfo = (type: MedicalEventType) => {
@@ -752,8 +796,154 @@ interface HivTreatmentTabProps {
 export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSaveEvent, onDeleteEvent }) => {
     const [editingEvent, setEditingEvent] = useState<MedicalEvent | null>(null);
     const [isDiagnosing, setIsDiagnosing] = useState(false);
+    const [isExportingPdf, setIsExportingPdf] = useState(false);
+    const [pdfFeedback, setPdfFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+    const pdfPagesContainerRef = useRef<HTMLDivElement>(null);
 
     const hasDiagnosis = patient.medicalHistory.some(e => e.type === MedicalEventType.DIAGNOSIS);
+
+    const combinedHistory = useMemo<MedicalEvent[]>(() => {
+        const virtualEvents: MedicalEvent[] = [];
+
+        // HBV Events
+        if (patient.hbvInfo) {
+            patient.hbvInfo.hbsAgTests?.forEach(test => {
+                virtualEvents.push({
+                    id: `hbv-hbsag-${test.id}`,
+                    type: MedicalEventType.OTHER,
+                    date: test.date,
+                    title: 'ผลตรวจ HBsAg',
+                    details: { 'ผล': test.result }
+                });
+            });
+            patient.hbvInfo.viralLoads?.forEach(test => {
+                virtualEvents.push({
+                    id: `hbv-vl-${test.id}`,
+                    type: MedicalEventType.OTHER,
+                    date: test.date,
+                    title: 'ผลตรวจ HBV Viral Load',
+                    details: { 'ผล': test.result }
+                });
+            });
+            patient.hbvInfo.ultrasounds?.forEach(test => {
+                virtualEvents.push({
+                    id: `hbv-us-${test.id}`,
+                    type: MedicalEventType.OTHER,
+                    date: test.date,
+                    title: 'ผลตรวจ Ultrasound ตับ',
+                    details: { 'ผล': test.result }
+                });
+            });
+            patient.hbvInfo.ctScans?.forEach(test => {
+                virtualEvents.push({
+                    id: `hbv-ct-${test.id}`,
+                    type: MedicalEventType.OTHER,
+                    date: test.date,
+                    title: 'ผลตรวจ CT Upper Abdomen',
+                    details: { 'ผล': test.result }
+                });
+            });
+        }
+
+        // HCV Events
+        if (patient.hcvInfo) {
+            patient.hcvInfo.hcvTests?.forEach(test => {
+                virtualEvents.push({
+                    id: `hcv-test-${test.id}`,
+                    type: MedicalEventType.OTHER,
+                    date: test.date,
+                    title: `ผลตรวจ ${test.type}`,
+                    details: { 'ผล': test.result }
+                });
+            });
+            patient.hcvInfo.preTreatmentVls?.forEach(test => {
+                virtualEvents.push({
+                    id: `hcv-prevl-${test.id}`,
+                    type: MedicalEventType.OTHER,
+                    date: test.date,
+                    title: 'ผลตรวจ HCV Viral Load (ก่อนรักษา)',
+                    details: { 'ผล': test.result }
+                });
+            });
+            patient.hcvInfo.treatments?.forEach(treatment => {
+                virtualEvents.push({
+                    id: `hcv-treat-${treatment.id}`,
+                    type: MedicalEventType.ART_START,
+                    date: treatment.date,
+                    title: 'เริ่มการรักษา HCV',
+                    details: { 'สูตรยา': treatment.regimen }
+                });
+            });
+            patient.hcvInfo.postTreatmentVls?.forEach(test => {
+                virtualEvents.push({
+                    id: `hcv-postvl-${test.id}`,
+                    type: MedicalEventType.OTHER,
+                    date: test.date,
+                    title: 'ผลตรวจ HCV Viral Load (หลังรักษา)',
+                    details: { 'ผล': test.result }
+                });
+            });
+        }
+
+        return [...patient.medicalHistory, ...virtualEvents];
+    }, [patient.medicalHistory, patient.hbvInfo, patient.hcvInfo]);
+
+    const chronologicalSummaryRows = useMemo(() => {
+        const events = [...combinedHistory];
+
+        // Also include labInfo.records CD4 / HIV VL entries if not already present on that date in medicalHistory
+        const labResultDates = new Set(
+            events
+                .filter((e) => e.type === MedicalEventType.LAB_RESULT && e.date)
+                .map((e) => toLocalISOString(e.date))
+        );
+
+        patient.labInfo?.records?.forEach((rec) => {
+            const iso = toLocalISOString(rec.date);
+            if (!iso || labResultDates.has(iso)) return;
+            if (hasLabValue(rec.cd4) || hasLabValue(rec.cd4Percent) || hasLabValue(rec.hivVl)) {
+                events.push({
+                    id: `labrec-${rec.id}`,
+                    type: MedicalEventType.LAB_RESULT,
+                    date: rec.date,
+                    title: 'CD4, Viral load',
+                    details: {
+                        ...(hasLabValue(rec.cd4) ? { CD4: rec.cd4 } : {}),
+                        ...(hasLabValue(rec.cd4Percent) ? { 'CD4 %': rec.cd4Percent } : {}),
+                        ...(hasLabValue(rec.hivVl) ? { 'Viral load': rec.hivVl } : {}),
+                    },
+                });
+            }
+        });
+
+        return events
+            .slice()
+            .sort((a, b) => {
+                const isoA = toLocalISOString(a.date) || a.date || '';
+                const isoB = toLocalISOString(b.date) || b.date || '';
+                return isoA.localeCompare(isoB);
+            })
+            .map((evt) => ({
+                id: evt.id,
+                dateText: formatThaiDateBE(evt.date),
+                title: evt.title || '-',
+                summary: formatEventSummaryLine(evt),
+            }));
+    }, [combinedHistory, patient.labInfo]);
+
+    const pdfPages = useMemo(() => {
+        if (chronologicalSummaryRows.length === 0) return [[]];
+        const FIRST_PAGE_ROWS = 20;
+        const NEXT_PAGE_ROWS = 28;
+        const pages: Array<typeof chronologicalSummaryRows> = [];
+        pages.push(chronologicalSummaryRows.slice(0, FIRST_PAGE_ROWS));
+        let idx = FIRST_PAGE_ROWS;
+        while (idx < chronologicalSummaryRows.length) {
+            pages.push(chronologicalSummaryRows.slice(idx, idx + NEXT_PAGE_ROWS));
+            idx += NEXT_PAGE_ROWS;
+        }
+        return pages;
+    }, [chronologicalSummaryRows]);
 
     const handleSaveDiagnosis = (eventData: Omit<MedicalEvent, 'id'>) => {
         onSaveEvent(eventData);
@@ -789,90 +979,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
         );
     }
     
-    const virtualEvents: MedicalEvent[] = [];
-
-    // HBV Events
-    if (patient.hbvInfo) {
-        patient.hbvInfo.hbsAgTests?.forEach(test => {
-            virtualEvents.push({
-                id: `hbv-hbsag-${test.id}`,
-                type: MedicalEventType.OTHER,
-                date: test.date,
-                title: 'ผลตรวจ HBsAg',
-                details: { 'ผล': test.result }
-            });
-        });
-        patient.hbvInfo.viralLoads?.forEach(test => {
-            virtualEvents.push({
-                id: `hbv-vl-${test.id}`,
-                type: MedicalEventType.OTHER,
-                date: test.date,
-                title: 'ผลตรวจ HBV Viral Load',
-                details: { 'ผล': test.result }
-            });
-        });
-        patient.hbvInfo.ultrasounds?.forEach(test => {
-            virtualEvents.push({
-                id: `hbv-us-${test.id}`,
-                type: MedicalEventType.OTHER,
-                date: test.date,
-                title: 'ผลตรวจ Ultrasound ตับ',
-                details: { 'ผล': test.result }
-            });
-        });
-        patient.hbvInfo.ctScans?.forEach(test => {
-            virtualEvents.push({
-                id: `hbv-ct-${test.id}`,
-                type: MedicalEventType.OTHER,
-                date: test.date,
-                title: 'ผลตรวจ CT Upper Abdomen',
-                details: { 'ผล': test.result }
-            });
-        });
-    }
-
-    // HCV Events
-    if (patient.hcvInfo) {
-        patient.hcvInfo.hcvTests?.forEach(test => {
-            virtualEvents.push({
-                id: `hcv-test-${test.id}`,
-                type: MedicalEventType.OTHER,
-                date: test.date,
-                title: `ผลตรวจ ${test.type}`,
-                details: { 'ผล': test.result }
-            });
-        });
-        patient.hcvInfo.preTreatmentVls?.forEach(test => {
-            virtualEvents.push({
-                id: `hcv-prevl-${test.id}`,
-                type: MedicalEventType.OTHER,
-                date: test.date,
-                title: 'ผลตรวจ HCV Viral Load (ก่อนรักษา)',
-                details: { 'ผล': test.result }
-            });
-        });
-        patient.hcvInfo.treatments?.forEach(treatment => {
-            virtualEvents.push({
-                id: `hcv-treat-${treatment.id}`,
-                type: MedicalEventType.ART_START,
-                date: treatment.date,
-                title: 'เริ่มการรักษา HCV',
-                details: { 'สูตรยา': treatment.regimen }
-            });
-        });
-        patient.hcvInfo.postTreatmentVls?.forEach(test => {
-            virtualEvents.push({
-                id: `hcv-postvl-${test.id}`,
-                type: MedicalEventType.OTHER,
-                date: test.date,
-                title: 'ผลตรวจ HCV Viral Load (หลังรักษา)',
-                details: { 'ผล': test.result }
-            });
-        });
-    }
-
-    const combinedHistory = [...patient.medicalHistory, ...virtualEvents];
-    const sortedHistory = combinedHistory.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    const sortedHistory = [...combinedHistory].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     
     const latestTptEvent = patient.medicalHistory
         .filter(e => e.type === MedicalEventType.PROPHYLAXIS && e.details.TPT)
@@ -929,8 +1036,280 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
     const lastHivVl = getLatestLabMetric(patient, 'hivVl');
     const currentArv = getCurrentArv(patient.medicalHistory);
 
+    const handleExportTimelinePdf = async () => {
+        if (isExportingPdf) return;
+        setPdfFeedback(null);
+        setIsExportingPdf(true);
+        try {
+            if (document.fonts?.ready) {
+                await document.fonts.ready;
+            }
+            await new Promise<void>((resolve) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+            );
+
+            const container = pdfPagesContainerRef.current;
+            if (!container) {
+                throw new Error('ไม่พบส่วนสำหรับสร้างไฟล์ PDF');
+            }
+
+            const pageNodes: HTMLElement[] = Array.from(
+                container.querySelectorAll<HTMLElement>('[data-timeline-pdf-page]')
+            );
+            if (pageNodes.length === 0) {
+                throw new Error('ไม่มีข้อมูลสำหรับสร้างไฟล์ PDF');
+            }
+
+            const pdf = new jsPDF({
+                orientation: 'portrait',
+                unit: 'mm',
+                format: 'a4',
+            });
+
+            const pageWidthMm = 210;
+            const pageHeightMm = 297;
+            const marginMm = 10;
+            const maxRenderWidthMm = pageWidthMm - marginMm * 2;
+            const maxRenderHeightMm = pageHeightMm - marginMm * 2;
+
+            for (let i = 0; i < pageNodes.length; i += 1) {
+                const canvas = await html2canvas(pageNodes[i], {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                });
+
+                const imgData = canvas.toDataURL('image/png');
+                const scale = Math.min(
+                    maxRenderWidthMm / canvas.width,
+                    maxRenderHeightMm / canvas.height
+                );
+                const renderWidth = canvas.width * scale;
+                const renderHeight = canvas.height * scale;
+                const offsetX = (pageWidthMm - renderWidth) / 2;
+
+                if (i > 0) {
+                    pdf.addPage('a4', 'portrait');
+                }
+                pdf.addImage(imgData, 'PNG', offsetX, marginMm, renderWidth, renderHeight);
+            }
+
+            const safeHn = (patient.hn || String(patient.id)).replace(/[^a-zA-Z0-9_-]/g, '_');
+            pdf.save(`HIV_Treatment_HN_${safeHn}.pdf`);
+            setPdfFeedback({
+                type: 'success',
+                message: 'สร้างไฟล์ PDF สรุปการรักษาเรียบร้อยแล้ว',
+            });
+        } catch (error) {
+            console.error('Failed to export HIV Treatment Timeline PDF:', error);
+            setPdfFeedback({
+                type: 'error',
+                message: 'ไม่สามารถสร้างไฟล์ PDF ได้ กรุณาลองใหม่อีกครั้ง',
+            });
+        } finally {
+            setIsExportingPdf(false);
+        }
+    };
+
+    const patientFullName =
+        [patient.title, patient.firstName, patient.lastName].filter(Boolean).join(' ') || '-';
+    const patientAge = calculateAge(patient.dob);
+    const patientAgeText = typeof patientAge === 'number' ? `${patientAge} ปี` : '-';
+    const patientSexAndAge = `${patient.sex || '-'} / ${patientAgeText}`;
+    const patientStatus = calculatePatientStatus(patient) || patient.status || '-';
+    const patientCidFormatted = formatThaiCitizenId(patient.cid) || '-';
+    const patientPhoneFormatted = formatThaiPhoneNumber(patient.phone) || '-';
+    const patientDobFormatted = patient.dob ? formatThaiDateBE(patient.dob) : '-';
+    const patientNextApptFormatted = patient.nextAppointmentDate
+        ? formatThaiDateBE(patient.nextAppointmentDate)
+        : '-';
+    const patientUnderlyingText =
+        patient.underlyingDiseases && patient.underlyingDiseases.length > 0
+            ? patient.underlyingDiseases.join(', ')
+            : '';
+    const printDateText = formatThaiDateBE(toLocalISOString(new Date()));
+    const tptSummaryText = latestTptEvent
+        ? `${latestTptEvent.details['สูตร TPT']} (${formatThaiDateBE(latestTptEvent.date)})`
+        : '-';
+
+    const handlePrint = () => {
+        window.print();
+    };
+
+    const renderTimelinePrintPages = (forPdfCapture: boolean) => (
+        <div className={forPdfCapture ? 'space-y-6 bg-white' : 'space-y-0 bg-white'}>
+            {pdfPages.map((pageRows, pageIdx) => (
+                <section
+                    key={`timeline-pdf-page-${pageIdx}`}
+                    data-timeline-pdf-page={forPdfCapture ? 'true' : undefined}
+                    className={`bg-white text-slate-900 break-inside-avoid ${
+                        forPdfCapture
+                            ? 'w-[794px] p-6 border border-slate-200'
+                            : 'w-full break-after-page last:break-after-auto'
+                    }`}
+                >
+                    {/* Document Header */}
+                    <div className="flex items-start justify-between border-b-2 border-slate-800 pb-2 mb-3">
+                        <div>
+                            <h1 className="text-base font-bold text-slate-900 leading-relaxed">
+                                สรุปประวัติการรักษาผู้ป่วย (HIV Treatment Summary)
+                            </h1>
+                            <p className="text-[11px] text-slate-600 leading-normal">
+                                ID Clinic Manager — คลินิกผู้ป่วยนอก
+                            </p>
+                        </div>
+                        <div className="text-right text-[11px] text-slate-600 leading-snug">
+                            <div>วันที่พิมพ์: {printDateText}</div>
+                            <div className="font-semibold text-slate-800">
+                                หน้า {pageIdx + 1} / {pdfPages.length}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Patient Info Header */}
+                    <div className="mb-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-[11px] text-slate-800 leading-relaxed">
+                        <div className="grid grid-cols-3 gap-x-4 gap-y-1.5">
+                            <div className="col-span-2 break-words py-0.5">
+                                <span className="font-semibold text-slate-600">ชื่อ-สกุล: </span>
+                                <span className="font-bold text-slate-950 text-xs leading-relaxed">{patientFullName}</span>
+                            </div>
+                            <div className="py-0.5">
+                                <span className="font-semibold text-slate-600">HN: </span>
+                                <span className="font-bold text-slate-950 tabular-nums">{patient.hn || '-'}</span>
+                            </div>
+                            <div>
+                                <span className="font-semibold text-slate-600">เลขบัตรประชาชน: </span>
+                                <span className="font-semibold text-slate-900 tabular-nums">{patientCidFormatted}</span>
+                            </div>
+                            <div>
+                                <span className="font-semibold text-slate-600">NAP ID: </span>
+                                <span className="font-medium text-slate-900 tabular-nums">{patient.napId || '-'}</span>
+                            </div>
+                            <div>
+                                <span className="font-semibold text-slate-600">เพศ / อายุ: </span>
+                                <span className="font-medium text-slate-900">{patientSexAndAge}</span>
+                            </div>
+                            <div>
+                                <span className="font-semibold text-slate-600">วันเกิด: </span>
+                                <span className="font-medium text-slate-900 tabular-nums">{patientDobFormatted}</span>
+                            </div>
+                            <div>
+                                <span className="font-semibold text-slate-600">เบอร์โทรศัพท์: </span>
+                                <span className="font-medium text-slate-900 tabular-nums">{patientPhoneFormatted}</span>
+                            </div>
+                            <div className="break-words">
+                                <span className="font-semibold text-slate-600">สิทธิการรักษา: </span>
+                                <span className="font-medium text-slate-900">{patient.healthcareScheme || '-'}</span>
+                            </div>
+                            <div className="col-span-3 border-t border-slate-200 pt-1.5 mt-0.5 flex flex-wrap gap-x-5 gap-y-1">
+                                <span>
+                                    <span className="font-semibold text-slate-600">วันนัดถัดไป / สถานะ: </span>
+                                    <span className="font-medium text-slate-900 tabular-nums">
+                                        {patientNextApptFormatted} ({patientStatus})
+                                    </span>
+                                </span>
+                                {patientUnderlyingText && (
+                                    <span className="break-words">
+                                        <span className="font-semibold text-slate-600">โรคประจำตัว: </span>
+                                        <span className="font-medium text-slate-900">{patientUnderlyingText}</span>
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Clinical Snapshot on Page 1 */}
+                    {pageIdx === 0 && (
+                        <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-[11px] text-slate-800 leading-relaxed grid grid-cols-3 gap-x-4 gap-y-1">
+                            <div>
+                                <span className="font-semibold text-slate-600">ทราบผลตรวจครั้งแรก: </span>
+                                <span className="font-bold text-slate-900 tabular-nums">{firstDiagnosisDate}</span>
+                            </div>
+                            <div>
+                                <span className="font-semibold text-slate-600">เริ่มยา ARV ครั้งแรก: </span>
+                                <span className="font-bold text-slate-900 tabular-nums">{firstArvDate}</span>
+                            </div>
+                            <div className="break-words">
+                                <span className="font-semibold text-slate-600">สูตรยา ARV ปัจจุบัน: </span>
+                                <span className="font-bold text-emerald-800">{currentArv}</span>
+                            </div>
+                            <div>
+                                <span className="font-semibold text-slate-600">Last CD4: </span>
+                                <span className="font-bold text-slate-900 tabular-nums">
+                                    {lastCd4
+                                        ? `${lastCd4.value}${lastCd4.percent ? ` (${lastCd4.percent}%)` : ''} [${formatThaiDateBE(lastCd4.date)}]`
+                                        : '-'}
+                                </span>
+                            </div>
+                            <div>
+                                <span className="font-semibold text-slate-600">Last HIV VL: </span>
+                                <span className="font-bold text-slate-900 tabular-nums">
+                                    {lastHivVl
+                                        ? `${lastHivVl.value} [${formatThaiDateBE(lastHivVl.date)}]`
+                                        : '-'}
+                                </span>
+                            </div>
+                            <div className="break-words">
+                                <span className="font-semibold text-slate-600">TPT: </span>
+                                <span className="font-bold text-slate-900">{tptSummaryText}</span>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Line-by-line Chronological Summary Table */}
+                    <table className="w-full border-collapse text-[11px]">
+                        <thead>
+                            <tr className="bg-slate-200 text-slate-900">
+                                <th className="w-[92px] border border-slate-300 px-2 py-1.5 text-left font-bold">
+                                    วันที่
+                                </th>
+                                <th className="w-[155px] border border-slate-300 px-2 py-1.5 text-left font-bold">
+                                    รายการ
+                                </th>
+                                <th className="border border-slate-300 px-2 py-1.5 text-left font-bold">
+                                    ผลตรวจ / รายละเอียดการรักษา
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {pageRows.length === 0 ? (
+                                <tr>
+                                    <td
+                                        colSpan={3}
+                                        className="border border-slate-300 px-3 py-6 text-center text-slate-500"
+                                    >
+                                        ยังไม่มีประวัติการรักษา
+                                    </td>
+                                </tr>
+                            ) : (
+                                pageRows.map((row, rowIdx) => (
+                                    <tr
+                                        key={`pdf-row-${pageIdx}-${row.id}`}
+                                        className={rowIdx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}
+                                    >
+                                        <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900 tabular-nums whitespace-nowrap align-top">
+                                            {row.dateText}
+                                        </td>
+                                        <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-800 leading-relaxed align-top">
+                                            {row.title}
+                                        </td>
+                                        <td className="border border-slate-300 px-2 py-1.5 text-slate-800 leading-relaxed align-top break-words">
+                                            {row.summary}
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </section>
+            ))}
+        </div>
+    );
+
     return (
         <div>
+            <div className="print:hidden">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 {/* 1. Combined First Diagnosis Date & First ARV Date */}
                 <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
@@ -975,7 +1354,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                     <div>
                         <p className="text-sm text-gray-500">Last HIV VL</p>
                         <p
-                            className={`text-2xl font-bold mt-2 truncate ${lastHivVl ? getLabMetricColorClass('hivVl', lastHivVl.value) : 'text-gray-400'}`}
+                            className={`text-2xl font-bold mt-2 leading-snug break-words ${lastHivVl ? getLabMetricColorClass('hivVl', lastHivVl.value) : 'text-gray-400'}`}
                             title={lastHivVl?.value || '-'}
                         >
                             {lastHivVl ? lastHivVl.value : '-'}
@@ -990,7 +1369,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                 <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
                     <div>
                         <p className="text-sm text-gray-500">สูตรยา ARV ปัจจุบัน</p>
-                        <p className="text-xl font-bold text-green-600 mt-2 break-words" title={currentArv}>
+                        <p className="text-xl font-bold text-green-600 mt-2 leading-snug break-words" title={currentArv}>
                             {currentArv}
                         </p>
                     </div>
@@ -1001,11 +1380,11 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                     <div>
                         <p className="text-sm text-gray-500">TPT</p>
                         <p
-                            className="text-xl font-bold text-green-600 mt-2 truncate"
+                            className="text-xl font-bold text-green-600 mt-2 leading-snug break-words"
                             title={latestTptEvent ? `${latestTptEvent.details['สูตร TPT']} (${formatThaiDateBE(latestTptEvent.date)})` : '-'}
                         >
                             {latestTptEvent
-                                ? <span className="whitespace-nowrap">{latestTptEvent.details['สูตร TPT']} ({formatThaiDateBE(latestTptEvent.date)})</span>
+                                ? `${latestTptEvent.details['สูตร TPT']} (${formatThaiDateBE(latestTptEvent.date)})`
                                 : '-'}
                         </p>
                     </div>
@@ -1024,7 +1403,47 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
 
                 {/* Right Column: Timeline */}
                 <div className="bg-white p-6 rounded-lg shadow-sm border">
-                     <h3 className="text-xl font-semibold text-gray-800 mb-6">Timeline การรักษา</h3>
+                     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <h3 className="text-xl font-semibold text-gray-800">Timeline การรักษา</h3>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={handleExportTimelinePdf}
+                                disabled={isExportingPdf}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 disabled:opacity-60 disabled:cursor-wait transition-colors"
+                            >
+                                <DownloadIcon className="w-3.5 h-3.5" />
+                                <span>{isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'}</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handlePrint}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1F8F66] border border-[#1F8F66] rounded-lg hover:bg-[#187553] hover:border-[#187553] whitespace-nowrap transition-colors"
+                            >
+                                <PrinterIcon className="w-3.5 h-3.5" />
+                                <span>พิมพ์</span>
+                            </button>
+                        </div>
+                     </div>
+
+                     {pdfFeedback && (
+                        <div
+                            className={`mb-4 px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2 ${
+                                pdfFeedback.type === 'success'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                            }`}
+                        >
+                            <span>{pdfFeedback.message}</span>
+                            <button
+                                type="button"
+                                onClick={() => setPdfFeedback(null)}
+                                className="font-semibold hover:underline shrink-0"
+                            >
+                                ปิด
+                            </button>
+                        </div>
+                     )}
 
                     {sortedHistory.length > 0 ? (
                         <div className="relative pl-5 max-h-[800px] overflow-y-auto pr-2">
@@ -1087,6 +1506,21 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                 onClose={() => setEditingEvent(null)}
                 onSave={handleSaveModal}
             />
+            </div>
+
+            {/* Native Browser Print View (hidden on screen) */}
+            <div className="hidden print:block">{renderTimelinePrintPages(false)}</div>
+
+            {/* Off-screen Container for Clean Line-by-Line A4 Portrait PDF Summary */}
+            {isExportingPdf && (
+                <div
+                    ref={pdfPagesContainerRef}
+                    className="fixed -left-[12000px] top-0 pointer-events-none bg-white"
+                    aria-hidden="true"
+                >
+                    {renderTimelinePrintPages(true)}
+                </div>
+            )}
         </div>
     );
 };

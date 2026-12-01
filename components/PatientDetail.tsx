@@ -170,8 +170,8 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
                 </div>
                 กลับไปที่รายชื่อผู้ป่วย
             </button>
-            <div className="flex items-center gap-4">
-                <h1 className="text-3xl font-bold text-slate-800 tracking-tight">{`${patient.firstName || ''} ${patient.lastName || ''}`}</h1>
+            <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-3xl font-bold text-slate-800 tracking-tight leading-normal break-words">{`${patient.firstName || ''} ${patient.lastName || ''}`}</h1>
                 <span className={`px-3 py-1 text-xs font-bold rounded-full ${patient.sex === 'ชาย' ? 'bg-indigo-100 text-indigo-700' : 'bg-pink-100 text-pink-700'}`}>
                     {patient.sex || '-'}
                 </span>

@@ -350,7 +350,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
       setError(
         err instanceof Error
           ? err.message
-          : 'เกิดข้อผิดพลาดในการอ่านข้อมูลบัตรประชาชนด้วย Tesseract OCR'
+          : 'เกิดข้อผิดพลาดในการอ่านข้อมูลจากภาพบัตรประชาชน'
       );
     } finally {
       setIsExtracting(false);
@@ -483,9 +483,6 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-900">นำเข้าข้อมูลจากบัตรประชาชน</h3>
-              <p className="text-xs text-slate-500">
-                รองรับทั้งเครื่องอ่านบัตร USB (แม่นยำ 100%) และระบบอ่านข้อความจากภาพออฟไลน์ (ฟรี ไม่ใช้ AI)
-              </p>
             </div>
           </div>
           <button
@@ -555,16 +552,13 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   }}
                   className="group relative flex flex-col items-center justify-center gap-3 p-6 rounded-2xl border-2 border-emerald-400 bg-emerald-50/50 hover:border-emerald-600 hover:bg-emerald-50 transition-all text-center"
                 >
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
-                    แนะนำ • แม่นยำ 100%
-                  </span>
                   <div className="w-14 h-14 rounded-2xl bg-emerald-100 group-hover:bg-emerald-600 text-emerald-700 group-hover:text-white flex items-center justify-center transition-colors">
                     <SmartCardIcon className="w-7 h-7" />
                   </div>
                   <div>
                     <p className="text-base font-bold text-slate-800">เครื่องเสียบบัตร USB</p>
                     <p className="text-xs text-slate-500 mt-1">
-                      อ่านจากชิปบัตรประชาชนโดยตรง (ไม่ใช้ AI • ไม่มีค่าใช้จ่าย)
+                      อ่านจากชิปบัตรประชาชนโดยตรง
                     </p>
                   </div>
                 </button>
@@ -574,16 +568,13 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   onClick={() => uploadInputRef.current?.click()}
                   className="group flex flex-col items-center justify-center gap-3 p-6 rounded-2xl border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/40 transition-all text-center"
                 >
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">
-                    Tesseract OCR • ฟรี
-                  </span>
                   <div className="w-14 h-14 rounded-2xl bg-slate-100 group-hover:bg-emerald-100 text-slate-600 group-hover:text-emerald-700 flex items-center justify-center transition-colors">
                     <UploadIcon className="w-7 h-7" />
                   </div>
                   <div>
                     <p className="text-base font-bold text-slate-800">อัพรูปจากภาพที่มีอยู่</p>
                     <p className="text-xs text-slate-500 mt-1">
-                      เลือกไฟล์รูปบัตรประชาชนจากเครื่อง (อ่านออฟไลน์ ไม่ใช้ AI)
+                      เลือกไฟล์รูปบัตรประชาชนจากเครื่อง
                     </p>
                   </div>
                 </button>
@@ -593,16 +584,13 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   onClick={() => startCamera('environment')}
                   className="group flex flex-col items-center justify-center gap-3 p-6 rounded-2xl border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/40 transition-all text-center"
                 >
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">
-                    Tesseract OCR • ฟรี
-                  </span>
                   <div className="w-14 h-14 rounded-2xl bg-slate-100 group-hover:bg-emerald-100 text-slate-600 group-hover:text-emerald-700 flex items-center justify-center transition-colors">
                     <CameraIcon className="w-7 h-7" />
                   </div>
                   <div>
                     <p className="text-base font-bold text-slate-800">ถ่ายรูปบัตร</p>
                     <p className="text-xs text-slate-500 mt-1">
-                      เปิดกล้องถ่ายภาพบัตรเพื่ออ่านข้อความออฟไลน์บนเครื่อง
+                      เปิดกล้องถ่ายภาพบัตรประชาชน
                     </p>
                   </div>
                 </button>
@@ -655,7 +643,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                       ตัวเชื่อมต่อเครื่องอ่านบัตรสำหรับ Windows (ไม่ต้องติดตั้งโปรแกรมเสริม)
                     </h5>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      ใช้ PowerShell ที่มีอยู่แล้วใน Windows อ่านชิปบัตรโดยตรง (ฟรี 100% รองรับ ACR38 / ACR39 และหัวอ่านมาตรฐาน PC/SC ทุกรุ่น)
+                      ใช้ PowerShell บน Windows อ่านชิปบัตรโดยตรง รองรับ ACR38 / ACR39 และหัวอ่านมาตรฐาน PC/SC ทุกรุ่น
                     </p>
                   </div>
                   <button
@@ -846,7 +834,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                           <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-5 text-center">
                             <div className="w-9 h-9 border-3 border-emerald-400 border-t-transparent rounded-full animate-spin mb-3" />
                             <p className="text-sm font-semibold">
-                              {ocrStatusText || 'กำลังอ่านข้อความด้วย Tesseract OCR...'}
+                              {ocrStatusText || 'กำลังอ่านข้อความจากภาพบัตร...'}
                             </p>
                             <progress
                               value={ocrProgressPct}
@@ -854,7 +842,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                               className="w-full max-w-[220px] h-2 mt-2.5 rounded-full overflow-hidden accent-emerald-400"
                             />
                             <p className="text-[11px] text-slate-300 mt-1.5">
-                              {ocrProgressPct}% (ประมวลผลอัตโนมัติบนเครื่อง ฟรี ไม่ใช้ AI)
+                              {ocrProgressPct}%
                             </p>
                           </div>
                         )}

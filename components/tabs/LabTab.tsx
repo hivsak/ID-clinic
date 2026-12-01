@@ -1429,17 +1429,17 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
             </div>
 
             {/* Essential Patient Personal Info Header */}
-            <div className="mb-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-[11px] text-slate-800">
-              <div className="grid grid-cols-4 gap-x-4 gap-y-1">
-                <div className="col-span-2 truncate">
+            <div className="mb-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-[11px] text-slate-800 leading-relaxed">
+              <div className="grid grid-cols-4 gap-x-4 gap-y-1.5">
+                <div className="col-span-2 break-words py-0.5">
                   <span className="font-semibold text-slate-600">ชื่อ-สกุล: </span>
-                  <span className="font-bold text-slate-950 text-xs">{patientFullName}</span>
+                  <span className="font-bold text-slate-950 text-xs leading-relaxed">{patientFullName}</span>
                 </div>
-                <div>
+                <div className="py-0.5">
                   <span className="font-semibold text-slate-600">HN: </span>
                   <span className="font-bold text-slate-950 tabular-nums">{patient.hn || '-'}</span>
                 </div>
-                <div>
+                <div className="py-0.5">
                   <span className="font-semibold text-slate-600">เลขบัตรประชาชน: </span>
                   <span className="font-semibold text-slate-900 tabular-nums">
                     {patientCidFormatted}
@@ -1469,13 +1469,13 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   </span>
                 </div>
 
-                <div className="col-span-2 truncate">
+                <div className="col-span-2 break-words">
                   <span className="font-semibold text-slate-600">สิทธิการรักษา: </span>
                   <span className="font-medium text-slate-900">
                     {patient.healthcareScheme || '-'}
                   </span>
                 </div>
-                <div className="col-span-2 truncate">
+                <div className="col-span-2 break-words">
                   <span className="font-semibold text-slate-600">วันนัดถัดไป / สถานะ: </span>
                   <span className="font-medium text-slate-900 tabular-nums">
                     {patientNextApptFormatted} ({patientStatus})
@@ -1483,7 +1483,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                 </div>
 
                 {patientUnderlyingText && (
-                  <div className="col-span-4 truncate border-t border-slate-200 pt-1 mt-0.5">
+                  <div className="col-span-4 break-words border-t border-slate-200 pt-1.5 mt-0.5">
                     <span className="font-semibold text-slate-600">โรคประจำตัว: </span>
                     <span className="font-medium text-slate-900">{patientUnderlyingText}</span>
                   </div>

@@ -12,7 +12,12 @@ import {
 import { ThaiAddressSelector } from './ThaiAddressSelector';
 import { DateInput } from './DateInput';
 import { formatThaiCitizenId, inputClass, labelClass } from './utils';
-import { extractThaiIdWithOfflineOcr } from '../services/thaiIdOcrService';
+import {
+  BwFilterMode,
+  extractThaiIdWithOfflineOcr,
+  isValidThaiCitizenId,
+  renderBlackAndWhitePreview,
+} from '../services/thaiIdOcrService';
 import {
   DEFAULT_SMARTCARD_BRIDGE_URL,
   downloadWindowsSmartCardBridgeBat,
@@ -133,6 +138,11 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
   const [hasExtracted, setHasExtracted] = useState(false);
   const [rawOcrText, setRawOcrText] = useState<string>('');
   const [showRawOcr, setShowRawOcr] = useState<boolean>(false);
+  const [liveCameraBw, setLiveCameraBw] = useState<boolean>(true);
+  const [bwMode, setBwMode] = useState<BwFilterMode>('adaptive');
+  const [thresholdLevel, setThresholdLevel] = useState<number>(135);
+  const [bwPreviewUrl, setBwPreviewUrl] = useState<string>('');
+  const [showBwPreview, setShowBwPreview] = useState<boolean>(true);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -165,6 +175,8 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     setHasExtracted(false);
     setRawOcrText('');
     setShowRawOcr(false);
+    setBwPreviewUrl('');
+    setShowBwPreview(true);
   }, [stopCamera]);
 
   useEffect(() => {
@@ -223,14 +235,18 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     }
   }, [mode]);
 
-  const processOcrImage = async (dataUrl: string) => {
+  const processOcrImage = async (
+    dataUrl: string,
+    overrideMode: BwFilterMode = bwMode,
+    overrideThreshold: number = thresholdLevel
+  ) => {
     stopCamera();
     setExtractSource('ocr');
     setPreviewUrl(dataUrl);
     setMode('review');
     setIsExtracting(true);
     setOcrProgressPct(5);
-    setOcrStatusText('กำลังเริ่มต้นระบบอ่านข้อความออฟไลน์...');
+    setOcrStatusText('กำลังแปลงภาพเป็นขาวดำลดแสงสะท้อน...');
     setError('');
     setWarning('');
     setHasExtracted(false);
@@ -238,11 +254,18 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     setShowRawOcr(false);
 
     try {
-      const ocr = await extractThaiIdWithOfflineOcr(dataUrl, (pct, status) => {
-        setOcrProgressPct(pct);
-        setOcrStatusText(status);
-      });
+      const ocr = await extractThaiIdWithOfflineOcr(
+        dataUrl,
+        (pct, status) => {
+          setOcrProgressPct(pct);
+          setOcrStatusText(status);
+        },
+        { bwMode: overrideMode, thresholdLevel: overrideThreshold }
+      );
 
+      if (ocr.processedPreviewUrl) {
+        setBwPreviewUrl(ocr.processedPreviewUrl);
+      }
       setRawOcrText(ocr.rawText || '');
       setFormState({
         cid: (ocr.cid || '').replace(/\D/g, '').slice(0, 13),
@@ -258,14 +281,21 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
       });
       setHasExtracted(true);
 
+      const warnings: string[] = [];
+      if (ocr.cid && !isValidThaiCitizenId(ocr.cid)) {
+        warnings.push('เลขบัตรประชาชนอาจอ่านคลาดเคลื่อนบางหลัก');
+      }
       const missingParts: string[] = [];
       if (!ocr.firstName) missingParts.push('ชื่อ');
       if (!ocr.lastName) missingParts.push('นามสกุล');
       if (!ocr.address && !ocr.province) missingParts.push('ที่อยู่');
-
       if (missingParts.length > 0) {
+        warnings.push(`อ่าน${missingParts.join(', ')}ได้ไม่ครบ`);
+      }
+
+      if (warnings.length > 0) {
         setWarning(
-          `อ่าน${missingParts.join(', ')}ได้ไม่ครบถ้วน (แสงสะท้อนหรือตัวอักษรขนาดเล็กบนบัตรอาจเบลอ) กรุณาตรวจสอบ/กรอกเพิ่ม หรือถ่ายรูปบัตรให้ตรงและชัดขึ้น`
+          `${warnings.join(' และ ')} — สามารถปรับโหมดขาวดำ/เลื่อนความเข้มด้านซ้ายแล้วกด "สแกนซ้ำจากภาพนี้" หรือแก้ไขช่องข้อมูลได้ทันที`
         );
       }
     } catch (err) {
@@ -278,6 +308,19 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
       setIsExtracting(false);
     }
   };
+
+  useEffect(() => {
+    if (mode !== 'review' || extractSource !== 'ocr' || !previewUrl || isExtracting) return;
+    let cancelled = false;
+    renderBlackAndWhitePreview(previewUrl, bwMode, thresholdLevel)
+      .then((url) => {
+        if (!cancelled) setBwPreviewUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, extractSource, previewUrl, bwMode, thresholdLevel, isExtracting]);
 
   const handleReadSmartCardBridge = async () => {
     setError('');
@@ -660,13 +703,17 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   autoPlay
                   playsInline
                   muted
-                  className="w-full h-full object-cover"
+                  className={`w-full h-full object-cover transition-all ${
+                    liveCameraBw ? 'grayscale contrast-150 brightness-105' : ''
+                  }`}
                 />
                 {/* ID Card Guide Overlay */}
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 sm:p-12">
                   <div className="w-full max-w-md aspect-[1.586/1] rounded-xl border-2 border-dashed border-emerald-400/90 shadow-[0_0_0_9999px_rgba(15,23,42,0.45)] flex items-end justify-center pb-3">
                     <span className="bg-slate-900/75 text-white text-xs px-3 py-1 rounded-md">
-                      วางบัตรประชาชนให้อยู่ในกรอบ และให้ตัวอักษรชัดเจน
+                      {liveCameraBw
+                        ? 'โหมดขาวดำ: ขยับมุมหลบแสงสะท้อนให้เห็นตัวอักษรดำชัดที่สุด'
+                        : 'วางบัตรประชาชนให้อยู่ในกรอบ และให้ตัวอักษรชัดเจน'}
                     </span>
                   </div>
                 </div>
@@ -678,7 +725,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -696,6 +743,18 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   >
                     <RefreshIcon className="w-4 h-4" />
                     สลับกล้อง
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLiveCameraBw((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border transition-colors ${
+                      liveCameraBw
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full border border-current bg-gradient-to-r from-current to-transparent" />
+                    {liveCameraBw ? 'ภาพขาวดำ: เปิดอยู่' : 'เปิดภาพขาวดำ'}
                   </button>
                 </div>
 
@@ -754,8 +813,12 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   ) : (
                     <>
                       <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-[1.586/1] flex items-center justify-center relative">
-                        {previewUrl ? (
-                          <img src={previewUrl} alt="ภาพบัตรประชาชน" className="w-full h-full object-contain" />
+                        {(showBwPreview && bwPreviewUrl) || previewUrl ? (
+                          <img
+                            src={showBwPreview && bwPreviewUrl ? bwPreviewUrl : previewUrl}
+                            alt="ภาพบัตรประชาชน"
+                            className="w-full h-full object-contain"
+                          />
                         ) : null}
                         {isExtracting && (
                           <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-5 text-center">
@@ -769,10 +832,102 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                               className="w-full max-w-[220px] h-2 mt-2.5 rounded-full overflow-hidden accent-emerald-400"
                             />
                             <p className="text-[11px] text-slate-300 mt-1.5">
-                              {ocrProgressPct}% (ประมวลผลบนเครื่องฟรี ไม่ใช้ AI)
+                              {ocrProgressPct}% (ประมวลผลเฉพาะภาษาไทยบนเครื่อง ฟรี ไม่ใช้ AI)
                             </p>
                           </div>
                         )}
+                      </div>
+
+                      {/* Black & White Anti-Glare Controls */}
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-700">
+                            ปรับภาพขาวดำลดแสงสะท้อน
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowBwPreview((prev) => !prev)}
+                            className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                          >
+                            {showBwPreview ? 'ดูภาพสีต้นฉบับ' : 'ดูภาพขาวดำ'}
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isExtracting}
+                            onClick={() => {
+                              setBwMode('adaptive');
+                              setShowBwPreview(true);
+                            }}
+                            className={`px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors ${
+                              bwMode === 'adaptive'
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            ขาวดำอัตโนมัติ
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isExtracting}
+                            onClick={() => {
+                              setBwMode('threshold');
+                              setShowBwPreview(true);
+                            }}
+                            className={`px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors ${
+                              bwMode === 'threshold'
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            ขาวดำปรับเอง
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isExtracting}
+                            onClick={() => {
+                              setBwMode('grayscale');
+                              setShowBwPreview(true);
+                            }}
+                            className={`px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors ${
+                              bwMode === 'grayscale'
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            เทาคมชัด
+                          </button>
+                        </div>
+
+                        {bwMode === 'threshold' && (
+                          <div className="space-y-1 pt-0.5">
+                            <div className="flex justify-between text-[11px] text-slate-600">
+                              <span>ความเข้มตัวอักษร (Threshold)</span>
+                              <span className="font-mono font-semibold">{thresholdLevel}</span>
+                            </div>
+                            <input
+                              type="range"
+                              min={70}
+                              max={200}
+                              value={thresholdLevel}
+                              onChange={(e) => setThresholdLevel(Number(e.target.value))}
+                              disabled={isExtracting}
+                              className="w-full accent-slate-800 cursor-pointer"
+                            />
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isExtracting || !previewUrl}
+                          onClick={() => processOcrImage(previewUrl, bwMode, thresholdLevel)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-800 rounded-lg hover:bg-slate-900 disabled:opacity-50 transition-colors"
+                        >
+                          <RefreshIcon className="w-3.5 h-3.5" />
+                          สแกนข้อความใหม่จากภาพขาวดำนี้
+                        </button>
                       </div>
 
                       <div className="flex flex-wrap gap-2">

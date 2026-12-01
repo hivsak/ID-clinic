@@ -5,7 +5,8 @@ export type BwFilterMode = 'adaptive' | 'threshold' | 'grayscale';
 
 export interface OcrEnhanceOptions {
   bwMode?: BwFilterMode;
-  thresholdLevel?: number; // 80 - 200 (used when bwMode === 'threshold')
+  thresholdLevel?: number; // 70 - 200 (used when bwMode === 'threshold')
+  isTightCardCrop?: boolean; // true when captured from the card guide box
 }
 
 export interface ThaiIdOcrResult {
@@ -24,6 +25,21 @@ export interface ThaiIdOcrResult {
 }
 
 export type OcrProgressCallback = (progressPct: number, statusText: string) => void;
+
+interface CropRectNorm {
+  x: number; // 0..1
+  y: number; // 0..1
+  w: number; // 0..1
+  h: number; // 0..1
+}
+
+interface TextLineBox {
+  text: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 
 const THAI_MONTH_MAP: Record<string, number> = {
   'ม.ค.': 1, 'มค': 1, 'มกราคม': 1, 'jan': 1, 'january': 1,
@@ -60,7 +76,6 @@ function sanitizeThaiNameToken(token: string): string {
 // Strict Thai + house-number cleaning for Thai addresses (no Latin letters or odd symbols)
 function sanitizeThaiAddressText(raw: string): string {
   const normalized = normalizeThaiDigits(raw);
-  // Keep only Thai letters/marks, ASCII digits 0-9, '/', '-', and spaces
   const allowedOnly = normalized
     .replace(/[^\u0E01-\u0E2E\u0E30-\u0E3A\u0E40-\u0E4C0-9/\-\s]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -70,17 +85,20 @@ function sanitizeThaiAddressText(raw: string): string {
   const cleanedTokens: string[] = [];
 
   for (const tok of tokens) {
-    // Clean orphaned leading vowels on Thai tokens
     const t = tok
       .replace(/^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4C]+/, '')
       .replace(/^[-/]+|[-/]+$/g, '');
     if (!t) continue;
 
+    // Never allow address-label remnants into the house address
+    if (/^(?:ที่|อยู่|ที่อยู่|ทีอยู่|ที่อยุ่|ที่อย่|ท่อยู่|ท่อยุ่|ที่อปู่|ที่อย|ท่อย)$/.test(t)) {
+      continue;
+    }
+
     const hasThai = /[\u0E01-\u0E2E]/.test(t);
     const isPlausibleNumber = /^\d{1,5}(?:[/-]\d{1,4})*$/.test(t);
 
     if (hasThai) {
-      // Drop single-character isolated consonant artifacts unless valid marker
       if (t.length === 1 && !/^[มซถตอจ]$/.test(t)) continue;
       cleanedTokens.push(t);
     } else if (isPlausibleNumber) {
@@ -93,7 +111,6 @@ function sanitizeThaiAddressText(raw: string): string {
 
 export function isValidThaiCitizenId(digits: string): boolean {
   if (!/^\d{13}$/.test(digits)) return false;
-  // First digit on Thai ID cards is 1-8
   if (digits[0] === '0' || digits[0] === '9') return false;
   let sum = 0;
   for (let i = 0; i < 12; i += 1) {
@@ -103,31 +120,47 @@ export function isValidThaiCitizenId(digits: string): boolean {
   return check === Number(digits[12]);
 }
 
-function extractCitizenId(text: string): string {
+function extractCitizenIdFromText(text: string): string {
   const normalized = normalizeThaiDigits(text);
-  const candidates: string[] = [];
-
   const lines = normalized.split(/\r?\n/);
+
+  const groupedCandidates: string[] = [];
+  const exact13Candidates: string[] = [];
+
   for (const line of lines) {
-    const matches = line.match(/(?:\d[\s\-./]*){13}/g);
-    if (matches) {
-      for (const m of matches) {
-        const digits = m.replace(/\D/g, '');
-        if (digits.length === 13) {
-          candidates.push(digits);
-        }
+    // Pattern 1: Standard Thai ID 1-4-5-2-1 grouping: "1 4401 00123 45 6"
+    const groupedMatches = line.match(/\b\d[\s-]+\d{4}[\s-]+\d{5}[\s-]+\d{2}[\s-]+\d\b/g);
+    if (groupedMatches) {
+      for (const m of groupedMatches) {
+        const d = m.replace(/\D/g, '');
+        if (d.length === 13) groupedCandidates.push(d);
       }
+    }
+
+    // Pattern 2: Contiguous or space-separated 13 digits ONLY (no letters allowed between digits!)
+    const looseGroupMatches = line.match(/(?:^|\s)(\d[\s-]?\d{4}[\s-]?\d{5}[\s-]?\d{2}[\s-]?\d)(?:\s|$)/g);
+    if (looseGroupMatches) {
+      for (const m of looseGroupMatches) {
+        const d = m.replace(/\D/g, '');
+        if (d.length === 13) groupedCandidates.push(d);
+      }
+    }
+
+    const contiguousMatches = line.match(/\b\d{13}\b/g);
+    if (contiguousMatches) {
+      exact13Candidates.push(...contiguousMatches);
     }
   }
 
-  const flatMatches = normalized.replace(/[^\d\n]/g, '').match(/\d{13}/g);
-  if (flatMatches) {
-    candidates.push(...flatMatches);
-  }
+  // Strictly prioritize Modulo-11 valid grouped IDs, then any Modulo-11 valid IDs
+  const validGrouped = groupedCandidates.find((c) => isValidThaiCitizenId(c));
+  if (validGrouped) return validGrouped;
 
-  const valid = candidates.find((c) => isValidThaiCitizenId(c));
-  if (valid) return valid;
-  return candidates[0] || '';
+  const validExact = exact13Candidates.find((c) => isValidThaiCitizenId(c));
+  if (validExact) return validExact;
+
+  // Fallback: single best 13-digit group ONLY (never stitch random numbers across words!)
+  return groupedCandidates[0] || exact13Candidates[0] || '';
 }
 
 function normalizeTitleAndSex(rawTitle: string): { title: string; sex: string } {
@@ -158,10 +191,19 @@ function detectEnglishTitleHint(text: string): { title: string; sex: string } {
   return { title: '', sex: '' };
 }
 
-function isHeaderNoiseToken(word: string): boolean {
-  return /^(?:บัตร|ประจำ|ตัว|ประชาชน|บัตรประจำตัวประชาชน|ชื่อ|ชื่อตัว|ชื่อสกุล|ชื่อตัวและชื่อสกุล|และ|สกุล|เกิด|เกิดวันที่|วัน|วันที่|ที่อยู่|ศาสนา|พุทธ|อิสลาม|คริสต์|เจ้าพนักงาน|ออกบัตร|วันออกบัตร|หมดอายุ|วันบัตรหมดอายุ|ตลอดชีพ|แห่ง|ประเทศ|ไทย|ประเทศไทย|เลขประจำตัว|เลขประจำตัวประชาชน)$/.test(
+function isTitleOrHeaderNoise(word: string): boolean {
+  return /^(?:นาย|นาง|นางสาว|นส|เด็กชาย|ดช|เด็กหญิง|ดญ|บัตร|ประจำ|ตัว|ประชาชน|บัตรประจำตัวประชาชน|ชื่อ|ชื่อตัว|ชื่อสกุล|ชื่อตัวและชื่อสกุล|ซื่อ|ชือ|และ|สกุล|สกล|ตัว|ต้ว|เกิด|เกิดวันที่|วัน|วันที่|ที่อยู่|ศาสนา|พุทธ|อิสลาม|คริสต์|เจ้าพนักงาน|ออกบัตร|วันออกบัตร|หมดอายุ|วันบัตรหมดอายุ|ตลอดชีพ|แห่ง|ประเทศ|ไทย|ประเทศไทย|เลขประจำตัว|เลขประจำตัวประชาชน)$/.test(
     word
   );
+}
+
+function stripNameHeaderNoise(line: string): string {
+  return line
+    .replace(/ชื่อ\s*ตัว\s*และ\s*ชื่อ\s*สกุล/g, ' ')
+    .replace(/(?:ซื่อ|ชื่อ|ชือ)\s*(?:ตัว|ต้ว)?\s*(?:และ)?\s*(?:ซื่อ|ชื่อ|ชือ)?\s*(?:สกุล|สกล|สกลุ)?/g, ' ')
+    .replace(/บัตรประจำตัวประชาชน/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function splitTitlePrefixFromWord(word: string): { title: string; sex: string; remainder: string } | null {
@@ -176,7 +218,7 @@ function splitTitlePrefixFromWord(word: string): { title: string; sex: string; r
     const m = word.match(p.regex);
     if (m) {
       const rem = sanitizeThaiNameToken(m[2]);
-      if (rem.length >= 2) {
+      if (rem.length >= 2 && !isTitleOrHeaderNoise(rem)) {
         return { title: p.title, sex: p.sex, remainder: rem };
       }
     }
@@ -184,51 +226,43 @@ function splitTitlePrefixFromWord(word: string): { title: string; sex: string; r
   return null;
 }
 
-function extractNameAndSex(
-  thaiText: string,
-  mixedTextForEnglishHint: string
-): {
-  title: string;
-  firstName: string;
-  lastName: string;
-  sex: string;
-} {
-  const lines = thaiText
+function extractNameFromZoneText(
+  nameZoneText: string,
+  englishHintText: string
+): { title: string; firstName: string; lastName: string; sex: string } {
+  const enHint = detectEnglishTitleHint(englishHintText);
+  const lines = nameZoneText
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => stripNameHeaderNoise(l))
     .filter(Boolean);
 
-  const enHint = detectEnglishTitleHint(mixedTextForEnglishHint);
-
-  // Strategy 1: Explicit Thai title anywhere in line
-  const explicitTitleRegex =
-    /(นางสาว|น\s*\.?\s*ส\s*\.?|นาง|นาย|เด็กชาย|ด\s*\.?\s*ช\s*\.?|เด็กหญิง|ด\s*\.?\s*ญ\s*\.?)\s*([\u0E01-\u0E4C]+)(?:\s+([\u0E01-\u0E4C]+))?/;
-
+  // Build ordered clean Thai tokens from the Name zone
   for (let i = 0; i < lines.length; i += 1) {
-    const cleanedLine = lines[i]
-      .replace(/ชื่อ\s*ตัว\s*และ\s*ชื่อ\s*สกุล/g, ' ')
-      .replace(/ชื่อ\s*ตัว/g, ' ')
-      .replace(/ชื่อ\s*สกุล/g, ' ')
-      .replace(/บัตรประจำตัวประชาชน/g, ' ')
-      .trim();
+    const line = lines[i];
 
-    const match = cleanedLine.match(explicitTitleRegex);
-    if (match) {
-      const { title, sex } = normalizeTitleAndSex(match[1]);
-      const firstName = sanitizeThaiNameToken(match[2] || '');
-      let lastName = sanitizeThaiNameToken(match[3] || '');
+    // Check explicit Thai title first
+    const titleMatch = line.match(
+      /(นางสาว|น\s*\.?\s*ส\s*\.?|นาง|นาย|เด็กชาย|ด\s*\.?\s*ช\s*\.?|เด็กหญิง|ด\s*\.?\s*ญ\s*\.?)\s*([\u0E01-\u0E4C]+)(?:\s+([\u0E01-\u0E4C]+))?/
+    );
+    if (titleMatch) {
+      const { title, sex } = normalizeTitleAndSex(titleMatch[1]);
+      let firstName = sanitizeThaiNameToken(titleMatch[2] || '');
+      let lastName = sanitizeThaiNameToken(titleMatch[3] || '');
 
-      if (!lastName && i + 1 < lines.length) {
-        const nextTokens = lines[i + 1]
+      if (isTitleOrHeaderNoise(firstName)) firstName = '';
+      if (isTitleOrHeaderNoise(lastName)) lastName = '';
+
+      if (firstName && !lastName && i + 1 < lines.length) {
+        const nextClean = lines[i + 1]
           .split(/\s+/)
           .map(sanitizeThaiNameToken)
-          .filter((w) => w.length >= 2 && !isHeaderNoiseToken(w));
-        if (nextTokens.length === 1 && !/^(?:เกิด|ที่อยู่|ศาสนา)/.test(nextTokens[0])) {
-          lastName = nextTokens[0];
+          .filter((w) => w.length >= 2 && !isTitleOrHeaderNoise(w));
+        if (nextClean.length === 1) {
+          lastName = nextClean[0];
         }
       }
 
-      if (firstName.length >= 2 && !isHeaderNoiseToken(firstName)) {
+      if (firstName.length >= 2) {
         return {
           title: title || enHint.title,
           firstName,
@@ -239,57 +273,43 @@ function extractNameAndSex(
     }
   }
 
-  // Strategy 2: Anchor around "ชื่อตัว" / "ชื่อสกุล" lines
-  const candidateLines: string[] = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    if (/(?:ชื่อ|ซื่อ|ชือ|สกุล|สกล)/.test(lines[i]) && !/บัตร/.test(lines[i])) {
-      candidateLines.push(lines[i]);
-      if (i + 1 < lines.length) candidateLines.push(`${lines[i]} ${lines[i + 1]}`);
-    }
-  }
+  // Fallback within Name Zone: collect pure Thai tokens excluding title/header words
+  const allTokens: string[] = [];
+  let detectedTitle = enHint.title;
+  let detectedSex = enHint.sex;
 
-  for (const rawCandidate of candidateLines) {
-    const cleaned = rawCandidate
-      .replace(/ชื่อ\s*ตัว\s*และ\s*ชื่อ\s*สกุล/g, ' ')
-      .replace(/(?:ซื่อ|ชื่อ|ชือ)\s*(?:ตัว|ต้ว)?\s*(?:และ)?\s*(?:ซื่อ|ชื่อ|ชือ)?\s*(?:สกุล|สกล)?/g, ' ')
-      .trim();
+  for (const line of lines) {
+    for (const rawWord of line.split(/\s+/)) {
+      const cw = sanitizeThaiNameToken(rawWord);
+      if (!cw) continue;
 
-    const thaiTokens = cleaned
-      .split(/\s+/)
-      .map(sanitizeThaiNameToken)
-      .filter((cw) => cw.length >= 2 && !isHeaderNoiseToken(cw));
-
-    if (thaiTokens.length >= 2) {
-      const firstNorm = normalizeTitleAndSex(thaiTokens[0]);
-      if (firstNorm.title && thaiTokens[0].length <= 8) {
-        return {
-          title: firstNorm.title,
-          firstName: thaiTokens[1] || '',
-          lastName: thaiTokens[2] || '',
-          sex: firstNorm.sex || enHint.sex,
-        };
+      const titleCheck = normalizeTitleAndSex(cw);
+      if (titleCheck.title && cw.length <= 8) {
+        if (!detectedTitle) detectedTitle = titleCheck.title;
+        if (!detectedSex) detectedSex = titleCheck.sex;
+        continue;
       }
 
-      const splitPref = splitTitlePrefixFromWord(thaiTokens[0]);
+      const splitPref = splitTitlePrefixFromWord(cw);
       if (splitPref) {
-        return {
-          title: splitPref.title,
-          firstName: splitPref.remainder,
-          lastName: thaiTokens[1] || '',
-          sex: splitPref.sex || enHint.sex,
-        };
+        if (!detectedTitle) detectedTitle = splitPref.title;
+        if (!detectedSex) detectedSex = splitPref.sex;
+        allTokens.push(splitPref.remainder);
+        continue;
       }
 
-      return {
-        title: enHint.title,
-        firstName: thaiTokens[0],
-        lastName: thaiTokens[1] || '',
-        sex: enHint.sex,
-      };
+      if (cw.length >= 2 && !isTitleOrHeaderNoise(cw)) {
+        allTokens.push(cw);
+      }
     }
   }
 
-  return { title: enHint.title, firstName: '', lastName: '', sex: enHint.sex };
+  return {
+    title: detectedTitle,
+    firstName: allTokens[0] || '',
+    lastName: allTokens[1] || '',
+    sex: detectedSex,
+  };
 }
 
 function formatIsoDate(yearAd: number, month: number, day: number): string {
@@ -395,60 +415,24 @@ function findFuzzyMatchInPool(pool: string[], token: string): string {
   return best;
 }
 
-async function extractAddress(thaiText: string): Promise<{
+async function parseAddressBlockText(rawAddrText: string): Promise<{
   address: string;
   subdistrict: string;
   district: string;
   province: string;
 }> {
-  const normalized = normalizeThaiDigits(thaiText);
-  const lines = normalized.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const normalized = normalizeThaiDigits(rawAddrText);
+  const rawLines = normalized.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-  const addrHeaderRegex = /(?:ที่อยู่|ทีอยู่|ที่อยุ่|ที่อย่|ท่อยู่|ท่อยุ่|ที่อปู่)/;
-  const adminPrefixRegex = /(?:ต\.|ตำบล|แขวง|อ\.|อำเภอ|เขต|จ\.|จังหวัด|กรุงเทพ)/;
-  const housePrefixRegex = /^\d{1,4}(?:\/\d{1,4})?\s*(?:หมู่|ม\.|ซ\.|ซอย|ถ\.|ถนน|ตรอก)/;
+  // Strictly drop any issue/expiry date lines that might bleed into the bottom edge
+  const filteredLines = rawLines.filter(
+    (l) => !/(?:วันออกบัตร|วันบัตรหมดอายุ|ออกบัตร|หมดอายุ|ตลอดชีพ|เจ้าพนักงาน)/.test(l)
+  );
 
-  let startIdx = lines.findIndex((l) => addrHeaderRegex.test(l));
-  if (startIdx < 0) {
-    const houseIdx = lines.findIndex((l) => housePrefixRegex.test(l));
-    const adminIdx = lines.findIndex((l) => adminPrefixRegex.test(l));
-    if (houseIdx >= 0) {
-      startIdx = houseIdx;
-    } else if (adminIdx >= 0) {
-      startIdx = adminIdx;
-      for (let back = 1; back <= 2; back += 1) {
-        const prevIdx = adminIdx - back;
-        if (prevIdx < 0) break;
-        const prevLine = lines[prevIdx];
-        if (/(?:เกิด|วัน|ศาสนา|พุทธ|อิสลาม|คริสต์|นาย|นาง|นางสาว)/.test(prevLine)) {
-          break;
-        }
-        if (/\d/.test(prevLine) || /(?:หมู่|ซอย|ถนน|ตรอก|บ้าน)/.test(prevLine)) {
-          startIdx = prevIdx;
-        }
-      }
-    }
-  }
-
-  if (startIdx < 0) {
-    return { address: '', subdistrict: '', district: '', province: '' };
-  }
-
-  const addressChunks: string[] = [];
-  for (let i = startIdx; i < Math.min(lines.length, startIdx + 5); i += 1) {
-    const l = lines[i];
-    if (
-      i > startIdx &&
-      /(?:วันออกบัตร|วันบัตรหมดอายุ|เจ้าพนักงาน|ตลอดชีพ)/.test(l)
-    ) {
-      break;
-    }
-    addressChunks.push(l);
-  }
-
-  let joined = addressChunks
+  // Strip the label "ที่อยู่" (including common OCR variations) so only content AFTER it remains
+  let joined = filteredLines
     .join(' ')
-    .replace(/^.*?(?:ที่อยู่|ทีอยู่|ที่อยุ่|ที่อย่|ท่อยู่|ท่อยุ่|ที่อปู่)\s*/g, '')
+    .replace(/^.*?(?:ที่อยู่|ทีอยู่|ที่อยุ่|ที่อย่|ท่อยู่|ท่อยุ่|ที่อปู่|ท่อยุ|ที่อย|ท่อย)\s*/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -485,7 +469,7 @@ async function extractAddress(thaiText: string): Promise<{
     const thaiTokens = joined
       .split(/\s+/)
       .map(sanitizeThaiNameToken)
-      .filter((t) => t.length >= 2 && !/^(?:หมู่|หมู่ที่|ซอย|ถนน|ตรอก|บ้าน)$/.test(t));
+      .filter((t) => t.length >= 2 && !/^(?:หมู่|หมู่ที่|ซอย|ถนน|ตรอก|บ้าน|ที่อยู่)$/.test(t));
 
     if (!province) {
       const provinces = Array.from(new Set(dataset.map((d) => d.province)));
@@ -531,7 +515,7 @@ async function extractAddress(thaiText: string): Promise<{
       }
     }
   } catch {
-    // Ignore dataset fetch issues
+    // Ignore address dataset fetch errors
   }
 
   const matchedAddr = await matchThaiAddress({
@@ -540,7 +524,6 @@ async function extractAddress(thaiText: string): Promise<{
     subdistrict,
   });
 
-  // Clean leftover prefix labels then strictly sanitize to Thai + numbers only
   const preClean = joined.replace(/(?:^|\s)(?:ต|อ|จ|ตำบล|อำเภอ|จังหวัด|แขวง|เขต)\.?(?=\s|$)/g, ' ');
   const address = sanitizeThaiAddressText(preClean);
 
@@ -561,20 +544,8 @@ function loadImageElement(dataUrl: string): Promise<HTMLImageElement> {
   });
 }
 
-/**
- * Generates an enhanced B&W / anti-glare canvas from an image.
- * - 'adaptive': Local illumination normalization (divides out lamp glare/gradients) + adaptive B&W threshold
- * - 'threshold': High-contrast grayscale + controllable global B&W threshold (thresholdLevel 80..200)
- * - 'grayscale': Soft high-contrast grayscale preserving fine tone marks
- */
-function buildProcessedCanvas(
-  img: HTMLImageElement,
-  mode: BwFilterMode = 'adaptive',
-  thresholdLevel = 135,
-  rotateRadians = 0,
-  cropLeftRatio = 1.0
-): HTMLCanvasElement {
-  const baseW = Math.max(1400, Math.min(1900, img.naturalWidth || img.width));
+function createRotatedImageCanvas(img: HTMLImageElement, rotateRadians = 0): HTMLCanvasElement {
+  const baseW = Math.max(1500, Math.min(2000, img.naturalWidth || img.width));
   const scale = baseW / Math.max(1, img.naturalWidth || img.width);
   const baseH = Math.round((img.naturalHeight || img.height) * scale);
 
@@ -583,23 +554,51 @@ function buildProcessedCanvas(
   const rotW = Math.round(baseW * absCos + baseH * absSin);
   const rotH = Math.round(baseW * absSin + baseH * absCos);
 
-  const outW = Math.max(1, Math.round(rotW * cropLeftRatio));
-  const outH = rotH;
-
   const canvas = document.createElement('canvas');
-  canvas.width = outW;
-  canvas.height = outH;
-
+  canvas.width = rotW;
+  canvas.height = rotH;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('ไม่สามารถประมวลผลภาพได้');
 
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, outW, outH);
+  ctx.fillRect(0, 0, rotW, rotH);
   ctx.save();
   ctx.translate(rotW / 2, rotH / 2);
   ctx.rotate(rotateRadians);
   ctx.drawImage(img, -baseW / 2, -baseH / 2, baseW, baseH);
   ctx.restore();
+  return canvas;
+}
+
+function processCanvasBw(
+  sourceCanvas: HTMLCanvasElement,
+  mode: BwFilterMode = 'adaptive',
+  thresholdLevel = 135,
+  cropNorm?: CropRectNorm
+): HTMLCanvasElement {
+  const sx = cropNorm ? Math.max(0, Math.floor(sourceCanvas.width * cropNorm.x)) : 0;
+  const sy = cropNorm ? Math.max(0, Math.floor(sourceCanvas.height * cropNorm.y)) : 0;
+  const sw = cropNorm
+    ? Math.max(1, Math.min(sourceCanvas.width - sx, Math.ceil(sourceCanvas.width * cropNorm.w)))
+    : sourceCanvas.width;
+  const sh = cropNorm
+    ? Math.max(1, Math.min(sourceCanvas.height - sy, Math.ceil(sourceCanvas.height * cropNorm.h)))
+    : sourceCanvas.height;
+
+  // Upscale small zone crops so Tesseract reads 6pt/7pt Thai vowels sharply
+  const upscale = cropNorm && sw < 1100 ? Math.min(2.2, 1200 / sw) : 1;
+  const outW = Math.round(sw * upscale);
+  const outH = Math.round(sh * upscale);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('ไม่สามารถประมวลผลภาพได้');
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
 
   const imageData = ctx.getImageData(0, 0, outW, outH);
   const data = imageData.data;
@@ -607,7 +606,6 @@ function buildProcessedCanvas(
   const gray = new Uint8Array(totalPixels);
 
   for (let p = 0, i = 0; p < totalPixels; p += 1, i += 4) {
-    // Weight green slightly higher (green channel has cleanest contrast on Thai blue/pink ID card)
     gray[p] = Math.round(0.25 * data[i] + 0.62 * data[i + 1] + 0.13 * data[i + 2]);
   }
 
@@ -637,7 +635,6 @@ function buildProcessedCanvas(
     return canvas;
   }
 
-  // Adaptive Anti-glare B&W using Integral Image (smoothly cancels uneven lighting & reflections)
   const integral = new Int32Array((outW + 1) * (outH + 1));
   const stride = outW + 1;
   for (let y = 1; y <= outH; y += 1) {
@@ -651,8 +648,8 @@ function buildProcessedCanvas(
     }
   }
 
-  const radius = 18;
-  const delta = 15;
+  const radius = cropNorm ? 24 : 18;
+  const delta = 14;
   for (let y = 0; y < outH; y += 1) {
     const y0 = Math.max(0, y - radius);
     const y1 = Math.min(outH - 1, y + radius);
@@ -679,39 +676,95 @@ function buildProcessedCanvas(
   return canvas;
 }
 
+function collectLineBoxes(data: any): TextLineBox[] {
+  const lines: TextLineBox[] = [];
+  if (!data?.blocks) return lines;
+  for (const block of data.blocks) {
+    for (const para of block.paragraphs || []) {
+      for (const line of para.lines || []) {
+        const txt = String(line.text || '').trim();
+        if (txt && line.bbox) {
+          lines.push({
+            text: txt,
+            x0: line.bbox.x0,
+            y0: line.bbox.y0,
+            x1: line.bbox.x1,
+            y1: line.bbox.y1,
+          });
+        }
+      }
+    }
+  }
+  return lines;
+}
+
+/**
+ * Estimates normalized card bounding box (0..1) inside an arbitrary uploaded photo
+ * using known Thai ID card anchor lines, or returns full frame when card is already cropped.
+ */
+function estimateCardBoxFromAnchors(
+  lines: TextLineBox[],
+  imgW: number,
+  imgH: number
+): CropRectNorm | null {
+  if (lines.length === 0 || imgW <= 0 || imgH <= 0) return null;
+
+  const cidLine = lines.find((l) => /\d[\s-]+\d{4}[\s-]+\d{5}[\s-]+\d{2}[\s-]+\d/.test(normalizeThaiDigits(l.text)));
+  const birthLine = lines.find((l) => /(?:เกิด|Birth)/i.test(l.text));
+  const issueLine = lines.find((l) => /(?:วันออกบัตร|Issue|หมดอายุ|Expiry)/i.test(l.text));
+
+  if (cidLine && (birthLine || issueLine)) {
+    // On Thai ID card: CID center Y is ~0.20, Birth Y is ~0.50, Issue Y is ~0.88
+    const cidCenterY = (cidLine.y0 + cidLine.y1) / 2;
+    let cardTop = cidCenterY - imgH * 0.2;
+    let cardH = imgH;
+
+    if (issueLine) {
+      const issueCenterY = (issueLine.y0 + issueLine.y1) / 2;
+      cardH = (issueCenterY - cidCenterY) / 0.68;
+      cardTop = cidCenterY - cardH * 0.2;
+    } else if (birthLine) {
+      const birthCenterY = (birthLine.y0 + birthLine.y1) / 2;
+      cardH = (birthCenterY - cidCenterY) / 0.3;
+      cardTop = cidCenterY - cardH * 0.2;
+    }
+
+    if (cardH > imgH * 0.25 && cardH <= imgH * 1.15) {
+      // CID spans roughly x=0.35..0.85
+      const cidW = cidLine.x1 - cidLine.x0;
+      const cardW = Math.max(cardH * 1.586, cidW / 0.48);
+      const cardLeft = cidLine.x0 - cardW * 0.36;
+
+      return {
+        x: Math.max(0, cardLeft / imgW),
+        y: Math.max(0, cardTop / imgH),
+        w: Math.min(1 - Math.max(0, cardLeft / imgW), cardW / imgW),
+        h: Math.min(1 - Math.max(0, cardTop / imgH), cardH / imgH),
+      };
+    }
+  }
+
+  return null;
+}
+
+function subCrop(parent: CropRectNorm, child: CropRectNorm): CropRectNorm {
+  return {
+    x: parent.x + parent.w * child.x,
+    y: parent.y + parent.h * child.y,
+    w: parent.w * child.w,
+    h: parent.h * child.h,
+  };
+}
+
 export async function renderBlackAndWhitePreview(
   dataUrl: string,
   mode: BwFilterMode = 'adaptive',
   thresholdLevel = 135
 ): Promise<string> {
   const img = await loadImageElement(dataUrl);
-  const canvas = buildProcessedCanvas(img, mode, thresholdLevel, 0, 1.0);
+  const rotated = createRotatedImageCanvas(img, 0);
+  const canvas = processCanvasBw(rotated, mode, thresholdLevel);
   return canvas.toDataURL('image/jpeg', 0.9);
-}
-
-export async function parseThaiIdOcrText(
-  thaiText: string,
-  mixedText?: string
-): Promise<ThaiIdOcrResult> {
-  const mixed = mixedText || thaiText;
-  const cid = extractCitizenId(mixed);
-  const { title, firstName, lastName, sex } = extractNameAndSex(thaiText, mixed);
-  const dob = extractDob(mixed);
-  const addr = await extractAddress(thaiText);
-
-  return {
-    cid,
-    title,
-    firstName,
-    lastName,
-    dob,
-    sex,
-    province: addr.province,
-    district: addr.district,
-    subdistrict: addr.subdistrict,
-    address: addr.address,
-    rawText: thaiText,
-  };
 }
 
 export async function extractThaiIdWithOfflineOcr(
@@ -724,138 +777,196 @@ export async function extractThaiIdWithOfflineOcr(
 
   onProgress?.(5, 'กำลังแปลงภาพเป็นขาวดำลดแสงสะท้อน...');
   const img = await loadImageElement(dataUrl);
+  const baseCanvas = createRotatedImageCanvas(img, 0);
 
-  // Build B&W canvas for preview & OCR
-  const bwPreviewCanvas = buildProcessedCanvas(img, bwMode, thresholdLevel, 0, 1.0);
-  const processedPreviewUrl = bwPreviewCanvas.toDataURL('image/jpeg', 0.9);
+  const previewBwCanvas = processCanvasBw(baseCanvas, bwMode, thresholdLevel);
+  const processedPreviewUrl = previewBwCanvas.toDataURL('image/jpeg', 0.9);
 
-  // Also prepare a grayscale version for orientation detection + fallback
-  const grayCanvas = buildProcessedCanvas(img, 'grayscale', thresholdLevel, 0, 1.0);
+  const aspect = baseCanvas.width / Math.max(1, baseCanvas.height);
+  const looksLikeCroppedCard = Boolean(options?.isTightCardCrop) || (aspect >= 1.4 && aspect <= 1.78);
 
-  onProgress?.(12, 'กำลังโหลดชุดภาษาไทย-อังกฤษ...');
-  let activePass = 1;
+  onProgress?.(12, 'กำลังโหลดระบบอ่านภาษาไทย-อังกฤษ...');
+  let stagePct = 15;
+  let stageLabel = 'กำลังสแกนตำแหน่งข้อมูลบนบัตร...';
 
   const worker = await createWorker(['tha', 'eng'], undefined, {
     logger: (msg) => {
       if (msg.status === 'recognizing text') {
-        const base = activePass === 1 ? 18 : activePass === 2 ? 52 : 84;
-        const span = activePass === 3 ? 12 : 30;
-        const pct = Math.min(96, Math.max(base, Math.round(base + (msg.progress || 0) * span)));
-        onProgress?.(
-          pct,
-          activePass === 1
-            ? `กำลังอ่านข้อมูลหลัก (รอบที่ 1: ${Math.round((msg.progress || 0) * 100)}%)...`
-            : activePass === 2
-            ? `กำลังอ่านชื่อ-สกุลและที่อยู่ภาษาไทย (รอบที่ 2: ${Math.round((msg.progress || 0) * 100)}%)...`
-            : 'กำลังตรวจสอบเลขบัตรประชาชน 13 หลัก...'
-        );
-      } else if (msg.status === 'loading language traineddata') {
-        onProgress?.(15, 'กำลังโหลดชุดข้อมูลภาษา...');
+        const pct = Math.min(96, Math.max(stagePct, Math.round(stagePct + (msg.progress || 0) * 14)));
+        onProgress?.(pct, stageLabel);
       }
     },
   });
 
   try {
-    // Pass 1: Full card with tha+eng to detect orientation, CID, DOB, and English title hint
+    // Pass 1: Orientation & anchor lines (with blocks enabled!)
+    stagePct = 15;
+    stageLabel = 'กำลังตรวจตำแหน่งข้อมูลบนบัตร (รอบที่ 1)...';
     await worker.setParameters({
       tessedit_pageseg_mode: PSM.AUTO,
       preserve_interword_spaces: '1',
     });
-    const res1 = await worker.recognize(bwMode === 'grayscale' ? grayCanvas : bwPreviewCanvas, {
-      rotateAuto: true,
-    });
-    const rawMixed1 = res1?.data?.text || '';
+    const fullScanCanvas =
+      bwMode === 'grayscale'
+        ? processCanvasBw(baseCanvas, 'grayscale', thresholdLevel)
+        : previewBwCanvas;
+    const res1 = await worker.recognize(fullScanCanvas, { rotateAuto: true }, { text: true, blocks: true });
+    const rawFull1 = res1?.data?.text || '';
     const detectedAngle = res1?.data?.rotateRadians || 0;
 
-    // Pass 2: Switch worker to THAI ONLY ('tha') on rotated left-75% card B&W canvas
-    // This prevents English/Latin characters from contaminating Thai Name & Address!
-    activePass = 2;
-    onProgress?.(50, 'กำลังอ่านชื่อ นามสกุล และที่อยู่ (เฉพาะภาษาไทย)...');
+    const rotatedCanvas =
+      Math.abs(detectedAngle) > 0.05 ? createRotatedImageCanvas(img, detectedAngle) : baseCanvas;
 
+    // Determine card bounds
+    let cardBox: CropRectNorm = { x: 0, y: 0, w: 1, h: 1 };
+    if (!looksLikeCroppedCard) {
+      const lines1 = collectLineBoxes(res1?.data);
+      const estimated = estimateCardBoxFromAnchors(lines1, fullScanCanvas.width, fullScanCanvas.height);
+      if (estimated) {
+        cardBox = estimated;
+      }
+    }
+
+    const activeBwMode: BwFilterMode = bwMode === 'grayscale' ? 'adaptive' : bwMode;
+
+    // Zone crops matching standard Thai National ID Card geometry
+    // 1) CID strip (top-center-right): x 32%..90%, y 11%..30%
+    const cidZone = subCrop(cardBox, { x: 0.32, y: 0.11, w: 0.58, h: 0.19 });
+    // 2) Thai Name strip: x 20%..76%, y 24%..42%
+    const nameZone = subCrop(cardBox, { x: 0.2, y: 0.24, w: 0.56, h: 0.18 });
+    // 3) DOB strip: x 32%..74%, y 43%..59%
+    const dobZone = subCrop(cardBox, { x: 0.32, y: 0.43, w: 0.42, h: 0.16 });
+    // 4) Address strip (strictly above Issue/Expiry date row at y >= 83%): x 5%..71%, y 62%..82.5%
+    const addrZone = subCrop(cardBox, { x: 0.05, y: 0.62, w: 0.66, h: 0.205 });
+
+    // --- Pass 2: Strict Digit-Only CID Zone ---
+    stagePct = 34;
+    stageLabel = 'กำลังอ่านเลขบัตรประชาชน 13 หลัก...';
+    await worker.reinitialize('eng');
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.SINGLE_LINE,
+      tessedit_char_whitelist: '0123456789 ',
+    });
+
+    const cidBwCanvas = processCanvasBw(rotatedCanvas, activeBwMode, thresholdLevel, cidZone);
+    const resCidBw = await worker.recognize(cidBwCanvas, { rotateAuto: false });
+    let cid = extractCitizenIdFromText(resCidBw?.data?.text || '');
+
+    if (!isValidThaiCitizenId(cid)) {
+      const cidGrayCanvas = processCanvasBw(rotatedCanvas, 'grayscale', thresholdLevel, cidZone);
+      const resCidGray = await worker.recognize(cidGrayCanvas, { rotateAuto: false });
+      const grayCid = extractCitizenIdFromText(resCidGray?.data?.text || '');
+      if (isValidThaiCitizenId(grayCid) || !cid) {
+        cid = grayCid || cid;
+      }
+    }
+
+    if (!isValidThaiCitizenId(cid)) {
+      const fallbackCid = extractCitizenIdFromText(rawFull1);
+      if (isValidThaiCitizenId(fallbackCid) || !cid) {
+        cid = fallbackCid || cid;
+      }
+    }
+
+    // --- Pass 3: Thai-Only Name Zone & Address Zone ---
+    stagePct = 52;
+    stageLabel = 'กำลังอ่านชื่อ-นามสกุล (เฉพาะภาษาไทย)...';
     await worker.reinitialize('tha');
     await worker.setParameters({
       tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
       preserve_interword_spaces: '1',
     });
 
-    const thaiRegionBw = buildProcessedCanvas(
-      img,
-      bwMode === 'grayscale' ? 'adaptive' : bwMode,
-      thresholdLevel,
-      detectedAngle,
-      0.76
-    );
-    const resThaiBw = await worker.recognize(thaiRegionBw, { rotateAuto: false });
-    const rawThaiBw = resThaiBw?.data?.text || '';
+    const nameBwCanvas = processCanvasBw(rotatedCanvas, activeBwMode, thresholdLevel, nameZone);
+    const resNameBw = await worker.recognize(nameBwCanvas, { rotateAuto: false });
+    let rawNameText = resNameBw?.data?.text || '';
+    let nameParsed = extractNameFromZoneText(rawNameText, rawFull1);
 
-    // Parse Thai Name & Address strictly from Thai-only pass + check grayscale pass if needed
-    const parsedPrimary = await parseThaiIdOcrText(rawThaiBw, rawMixed1);
-
-    let finalCid = parsedPrimary.cid;
-    let finalTitle = parsedPrimary.title;
-    let finalFirstName = parsedPrimary.firstName;
-    let finalLastName = parsedPrimary.lastName;
-    let finalSex = parsedPrimary.sex;
-    let finalDob = parsedPrimary.dob;
-    let finalProvince = parsedPrimary.province;
-    let finalDistrict = parsedPrimary.district;
-    let finalSubdistrict = parsedPrimary.subdistrict;
-    let finalAddress = parsedPrimary.address;
-
-    const rawParts = [rawThaiBw];
-
-    // If Name or Address still missing, try Thai-only on full rotated grayscale canvas
-    if (!finalFirstName || !finalLastName || !finalAddress || !finalProvince) {
-      const thaiGray = buildProcessedCanvas(img, 'grayscale', thresholdLevel, detectedAngle, 0.76);
-      const resThaiGray = await worker.recognize(thaiGray, { rotateAuto: false });
-      const rawThaiGray = resThaiGray?.data?.text || '';
-      rawParts.push(rawThaiGray);
-      const parsedGray = await parseThaiIdOcrText(rawThaiGray, `${rawMixed1}\n${rawThaiGray}`);
-
-      if (!finalTitle && parsedGray.title) finalTitle = parsedGray.title;
-      if (!finalSex && parsedGray.sex) finalSex = parsedGray.sex;
-      if (!finalFirstName && parsedGray.firstName) finalFirstName = parsedGray.firstName;
-      if (!finalLastName && parsedGray.lastName) finalLastName = parsedGray.lastName;
-      if (!finalDob && parsedGray.dob) finalDob = parsedGray.dob;
-      if (!finalProvince && parsedGray.province) finalProvince = parsedGray.province;
-      if (!finalDistrict && parsedGray.district) finalDistrict = parsedGray.district;
-      if (!finalSubdistrict && parsedGray.subdistrict) finalSubdistrict = parsedGray.subdistrict;
-      if (!finalAddress && parsedGray.address) finalAddress = parsedGray.address;
+    if (!nameParsed.firstName || !nameParsed.lastName) {
+      const nameGrayCanvas = processCanvasBw(rotatedCanvas, 'grayscale', thresholdLevel, nameZone);
+      const resNameGray = await worker.recognize(nameGrayCanvas, { rotateAuto: false });
+      const rawNameGray = resNameGray?.data?.text || '';
+      const grayNameParsed = extractNameFromZoneText(rawNameGray, rawFull1);
+      if (
+        (grayNameParsed.firstName && !nameParsed.firstName) ||
+        (grayNameParsed.lastName && !nameParsed.lastName)
+      ) {
+        nameParsed = {
+          title: grayNameParsed.title || nameParsed.title,
+          firstName: grayNameParsed.firstName || nameParsed.firstName,
+          lastName: grayNameParsed.lastName || nameParsed.lastName,
+          sex: grayNameParsed.sex || nameParsed.sex,
+        };
+        rawNameText = `${rawNameText}\n${rawNameGray}`.trim();
+      }
     }
 
-    // Pass 3: If CID didn't pass Thai ID Modulo-11 checksum, re-read digits with whitelist 0-9
-    if (!isValidThaiCitizenId(finalCid)) {
-      activePass = 3;
-      onProgress?.(85, 'กำลังตรวจยืนยันเลขบัตรประชาชน 13 หลัก...');
-      await worker.reinitialize('eng');
-      await worker.setParameters({
-        tessedit_pageseg_mode: PSM.SPARSE_TEXT,
-        tessedit_char_whitelist: '0123456789 ',
-      });
-
-      const cidCanvas = buildProcessedCanvas(img, 'adaptive', thresholdLevel, detectedAngle, 0.85);
-      const resCid = await worker.recognize(cidCanvas, { rotateAuto: false });
-      const strictCid = extractCitizenId(resCid?.data?.text || '');
-      if (isValidThaiCitizenId(strictCid) || (!finalCid && strictCid)) {
-        finalCid = strictCid;
+    // Fallback: if uploaded full image had odd margins and name still missing, try full text
+    if (!nameParsed.firstName) {
+      const fullFallbackName = extractNameFromZoneText(rawFull1, rawFull1);
+      if (fullFallbackName.firstName) {
+        nameParsed = fullFallbackName;
       }
+    }
+
+    stagePct = 70;
+    stageLabel = 'กำลังอ่านที่อยู่ (เฉพาะภาษาไทย)...';
+    const addrBwCanvas = processCanvasBw(rotatedCanvas, activeBwMode, thresholdLevel, addrZone);
+    const resAddrBw = await worker.recognize(addrBwCanvas, { rotateAuto: false });
+    let rawAddrText = resAddrBw?.data?.text || '';
+    let addrParsed = await parseAddressBlockText(rawAddrText);
+
+    if (!addrParsed.address || !addrParsed.province) {
+      const addrGrayCanvas = processCanvasBw(rotatedCanvas, 'grayscale', thresholdLevel, addrZone);
+      const resAddrGray = await worker.recognize(addrGrayCanvas, { rotateAuto: false });
+      const rawAddrGray = resAddrGray?.data?.text || '';
+      const grayAddrParsed = await parseAddressBlockText(rawAddrGray);
+
+      addrParsed = {
+        address: addrParsed.address || grayAddrParsed.address,
+        subdistrict: addrParsed.subdistrict || grayAddrParsed.subdistrict,
+        district: addrParsed.district || grayAddrParsed.district,
+        province: addrParsed.province || grayAddrParsed.province,
+      };
+      rawAddrText = `${rawAddrText}\n${rawAddrGray}`.trim();
+    }
+
+    // --- Pass 4: DOB Zone (tha+eng) ---
+    stagePct = 86;
+    stageLabel = 'กำลังตรวจสอบวันเกิด...';
+    let dob = extractDob(rawFull1);
+    if (!dob) {
+      await worker.reinitialize('tha+eng');
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+      });
+      const dobBwCanvas = processCanvasBw(rotatedCanvas, activeBwMode, thresholdLevel, dobZone);
+      const resDob = await worker.recognize(dobBwCanvas, { rotateAuto: false });
+      dob = extractDob(resDob?.data?.text || '');
     }
 
     onProgress?.(100, 'อ่านข้อมูลสำเร็จ');
 
+    const rawSummary = [
+      `[CID Zone]: ${cid || '-'}`,
+      `[Name Zone]:\n${rawNameText || '-'}`,
+      `[Address Zone]:\n${rawAddrText || '-'}`,
+      `[Full Pass]:\n${rawFull1 || '-'}`,
+    ].join('\n\n');
+
     return {
-      cid: finalCid,
-      title: finalTitle,
-      firstName: sanitizeThaiNameToken(finalFirstName),
-      lastName: sanitizeThaiNameToken(finalLastName),
-      dob: finalDob,
-      sex: finalSex,
-      province: sanitizeThaiNameToken(finalProvince),
-      district: sanitizeThaiNameToken(finalDistrict),
-      subdistrict: sanitizeThaiNameToken(finalSubdistrict),
-      address: sanitizeThaiAddressText(finalAddress),
+      cid,
+      title: nameParsed.title,
+      firstName: sanitizeThaiNameToken(nameParsed.firstName),
+      lastName: sanitizeThaiNameToken(nameParsed.lastName),
+      dob,
+      sex: nameParsed.sex,
+      province: sanitizeThaiNameToken(addrParsed.province),
+      district: sanitizeThaiNameToken(addrParsed.district),
+      subdistrict: sanitizeThaiNameToken(addrParsed.subdistrict),
+      address: sanitizeThaiAddressText(addrParsed.address),
       processedPreviewUrl,
-      rawText: rawParts.filter(Boolean).join('\n--- ภาพเทาคอนทราสต์ ---\n'),
+      rawText: rawSummary,
     };
   } finally {
     await worker.terminate();

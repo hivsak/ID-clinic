@@ -90,6 +90,69 @@ function resizeSourceToDataUrl(
   return canvas.toDataURL('image/jpeg', 0.92);
 }
 
+function captureGuideBoxFromVideo(
+  video: HTMLVideoElement,
+  guideEl: HTMLDivElement | null
+): string {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!guideEl) {
+    return resizeSourceToDataUrl(video, vw, vh);
+  }
+
+  const videoRect = video.getBoundingClientRect();
+  const guideRect = guideEl.getBoundingClientRect();
+  if (videoRect.width <= 0 || videoRect.height <= 0 || guideRect.width <= 0 || guideRect.height <= 0) {
+    return resizeSourceToDataUrl(video, vw, vh);
+  }
+
+  const videoAspect = vw / vh;
+  const boxAspect = videoRect.width / videoRect.height;
+
+  let displayedW = videoRect.width;
+  let displayedH = videoRect.height;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  if (videoAspect > boxAspect) {
+    displayedH = videoRect.height;
+    displayedW = displayedH * videoAspect;
+    offsetX = (displayedW - videoRect.width) / 2;
+  } else {
+    displayedW = videoRect.width;
+    displayedH = displayedW / videoAspect;
+    offsetY = (displayedH - videoRect.height) / 2;
+  }
+
+  const scaleX = vw / displayedW;
+  const scaleY = vh / displayedH;
+
+  // Small 1.5% pad around guide box in case card edges slightly touch dashed border
+  const padX = guideRect.width * 0.015;
+  const padY = guideRect.height * 0.015;
+
+  const sx = Math.max(0, Math.round((guideRect.left - videoRect.left - padX + offsetX) * scaleX));
+  const sy = Math.max(0, Math.round((guideRect.top - videoRect.top - padY + offsetY) * scaleY));
+  const sw = Math.min(vw - sx, Math.round((guideRect.width + padX * 2) * scaleX));
+  const sh = Math.min(vh - sy, Math.round((guideRect.height + padY * 2) * scaleY));
+
+  if (sw < 100 || sh < 60) {
+    return resizeSourceToDataUrl(video, vw, vh);
+  }
+
+  const maxWidth = 1800;
+  const outScale = sw > maxWidth ? maxWidth / sw : 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(sw * outScale));
+  canvas.height = Math.max(1, Math.round(sh * outScale));
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('ไม่สามารถประมวลผลภาพได้');
+
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.94);
+}
+
 function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
@@ -143,8 +206,10 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
   const [thresholdLevel, setThresholdLevel] = useState<number>(135);
   const [bwPreviewUrl, setBwPreviewUrl] = useState<string>('');
   const [showBwPreview, setShowBwPreview] = useState<boolean>(true);
+  const [isTightCardCrop, setIsTightCardCrop] = useState<boolean>(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const guideBoxRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement>(null);
@@ -238,11 +303,13 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
   const processOcrImage = async (
     dataUrl: string,
     overrideMode: BwFilterMode = bwMode,
-    overrideThreshold: number = thresholdLevel
+    overrideThreshold: number = thresholdLevel,
+    tightCrop: boolean = isTightCardCrop
   ) => {
     stopCamera();
     setExtractSource('ocr');
     setPreviewUrl(dataUrl);
+    setIsTightCardCrop(tightCrop);
     setMode('review');
     setIsExtracting(true);
     setOcrProgressPct(5);
@@ -260,7 +327,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
           setOcrProgressPct(pct);
           setOcrStatusText(status);
         },
-        { bwMode: overrideMode, thresholdLevel: overrideThreshold }
+        { bwMode: overrideMode, thresholdLevel: overrideThreshold, isTightCardCrop: tightCrop }
       );
 
       if (ocr.processedPreviewUrl) {
@@ -374,7 +441,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     try {
       setError('');
       const dataUrl = await fileToDataUrl(file);
-      await processOcrImage(dataUrl);
+      await processOcrImage(dataUrl, bwMode, thresholdLevel, false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดรูปภาพได้');
     }
@@ -388,8 +455,8 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     }
 
     try {
-      const dataUrl = resizeSourceToDataUrl(video, video.videoWidth, video.videoHeight);
-      await processOcrImage(dataUrl);
+      const dataUrl = captureGuideBoxFromVideo(video, guideBoxRef.current);
+      await processOcrImage(dataUrl, bwMode, thresholdLevel, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ไม่สามารถถ่ายภาพได้');
     }
@@ -708,12 +775,15 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   }`}
                 />
                 {/* ID Card Guide Overlay */}
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 sm:p-12">
-                  <div className="w-full max-w-md aspect-[1.586/1] rounded-xl border-2 border-dashed border-emerald-400/90 shadow-[0_0_0_9999px_rgba(15,23,42,0.45)] flex items-end justify-center pb-3">
-                    <span className="bg-slate-900/75 text-white text-xs px-3 py-1 rounded-md">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 sm:p-6">
+                  <div
+                    ref={guideBoxRef}
+                    className="w-[92%] max-w-lg aspect-[1.586/1] rounded-xl border-2 border-dashed border-emerald-400/95 shadow-[0_0_0_9999px_rgba(15,23,42,0.5)] flex items-end justify-center pb-2.5"
+                  >
+                    <span className="bg-slate-900/80 text-white text-xs px-3 py-1 rounded-md">
                       {liveCameraBw
-                        ? 'โหมดขาวดำ: ขยับมุมหลบแสงสะท้อนให้เห็นตัวอักษรดำชัดที่สุด'
-                        : 'วางบัตรประชาชนให้อยู่ในกรอบ และให้ตัวอักษรชัดเจน'}
+                        ? 'จัดขอบบัตรให้พอดีกรอบเขียว และขยับหลบแสงสะท้อน'
+                        : 'จัดขอบบัตรประชาชนให้พอดีกรอบสี่เหลี่ยมสีเขียว'}
                     </span>
                   </div>
                 </div>

@@ -129,8 +129,16 @@ export const TPTTab: React.FC<TPTTabProps> = ({ patient, onSaveEvent, onDeleteEv
         .filter(e => e.type === MedicalEventType.PROPHYLAXIS && e.details.TPT)
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
+    const isTbString = (val: string) => /tubercul|\btb\b/i.test(val);
+
     const tbHistory = patient.medicalHistory
-        .filter(e => e.type === MedicalEventType.OPPORTUNISTIC_INFECTION && (e.details.infections?.includes('Tuberculosis')))
+        .filter(e => {
+            if (e.type !== MedicalEventType.OPPORTUNISTIC_INFECTION) return false;
+            const list: string[] = Array.isArray(e.details?.infections) ? e.details.infections : [];
+            const legacy = e.details?.['โรค'] ? [String(e.details['โรค'])] : [];
+            const other = e.details?.['การติดเชื้ออื่นๆ'] ? [String(e.details['การติดเชื้ออื่นๆ'])] : [];
+            return [...list, ...legacy, ...other].some(isTbString);
+        })
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     const handleSaveModal = (updatedEvent: MedicalEvent) => {
@@ -192,11 +200,20 @@ export const TPTTab: React.FC<TPTTabProps> = ({ patient, onSaveEvent, onDeleteEv
                     <h3 className="text-lg font-semibold text-gray-800 mb-4">ประวัติการป่วยเป็นวัณโรค (TB)</h3>
                     {tbHistory.length > 0 ? (
                         <ul className="space-y-2">
-                            {tbHistory.map(event => (
-                                <li key={event.id} className="p-2 bg-gray-50 rounded-md">
-                                    วินิจฉัยเมื่อวันที่: {formatThaiDateBE(event.date)}
-                                </li>
-                            ))}
+                            {tbHistory.map(event => {
+                                const list: string[] = Array.isArray(event.details?.infections) ? event.details.infections : [];
+                                const legacy = event.details?.['โรค'] ? [String(event.details['โรค'])] : [];
+                                const other = event.details?.['การติดเชื้ออื่นๆ'] ? [String(event.details['การติดเชื้ออื่นๆ'])] : [];
+                                const tbLabels = [...list, ...legacy, ...other].filter(isTbString);
+                                return (
+                                    <li key={event.id} className="p-2.5 bg-red-50 border border-red-200 rounded-md text-red-600 font-semibold">
+                                        วินิจฉัยเมื่อวันที่: {formatThaiDateBE(event.date)}
+                                        {tbLabels.length > 0 && (
+                                            <span className="ml-2 font-medium">({tbLabels.join(', ')})</span>
+                                        )}
+                                    </li>
+                                );
+                            })}
                         </ul>
                     ) : (
                         <p className="text-gray-500">ไม่มีประวัติการป่วยเป็นวัณโรค</p>

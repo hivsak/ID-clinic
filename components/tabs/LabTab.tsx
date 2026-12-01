@@ -1253,14 +1253,14 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
       }
 
       const pdf = new jsPDF({
-        orientation: 'landscape',
+        orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
       });
 
-      const pageWidthMm = 297;
-      const pageHeightMm = 210;
-      const marginMm = 8;
+      const pageWidthMm = 210;
+      const pageHeightMm = 297;
+      const marginMm = 6;
       const maxRenderWidthMm = pageWidthMm - marginMm * 2;
       const maxRenderHeightMm = pageHeightMm - marginMm * 2;
 
@@ -1282,7 +1282,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
         const offsetX = (pageWidthMm - renderWidth) / 2;
 
         if (i > 0) {
-          pdf.addPage('a4', 'landscape');
+          pdf.addPage('a4', 'portrait');
         }
         pdf.addImage(imgData, 'PNG', offsetX, marginMm, renderWidth, renderHeight);
       }
@@ -1322,7 +1322,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
       : '';
   const printDateText = formatThaiDateBE(toLocalISOString(new Date()));
 
-  const COLS_PER_PRINT_PAGE = 8;
+  const COLS_PER_PRINT_PAGE = 10;
   const printColumnPages = useMemo<ColumnData[][]>(() => {
     if (columns.length === 0) return [[]];
     const pages: ColumnData[][] = [];
@@ -1406,14 +1406,14 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
             data-lab-pdf-page={forPdfCapture ? 'true' : undefined}
             className={`bg-white text-slate-900 break-inside-avoid ${
               forPdfCapture
-                ? 'w-[1122px] p-5 border border-slate-200'
+                ? 'w-[794px] p-4 border border-slate-200'
                 : 'w-full break-after-page last:break-after-auto'
             }`}
           >
             {/* Document Report Header */}
             <div className="flex items-start justify-between border-b-2 border-slate-800 pb-2 mb-2.5">
               <div>
-                <h1 className="text-base font-bold text-slate-900 leading-tight">
+                <h1 className="text-base font-bold text-slate-900 leading-relaxed">
                   รายงานผลการตรวจทางห้องปฏิบัติการ (Lab Flowsheet)
                 </h1>
                 <p className="text-[11px] text-slate-600">
@@ -1429,8 +1429,8 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
             </div>
 
             {/* Essential Patient Personal Info Header */}
-            <div className="mb-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-[11px] text-slate-800 leading-relaxed">
-              <div className="grid grid-cols-4 gap-x-4 gap-y-1.5">
+            <div className="mb-2.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-[11px] text-slate-800 leading-relaxed">
+              <div className="grid grid-cols-3 gap-x-3 gap-y-1">
                 <div className="col-span-2 break-words py-0.5">
                   <span className="font-semibold text-slate-600">ชื่อ-สกุล: </span>
                   <span className="font-bold text-slate-950 text-xs leading-relaxed">{patientFullName}</span>
@@ -1439,13 +1439,12 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   <span className="font-semibold text-slate-600">HN: </span>
                   <span className="font-bold text-slate-950 tabular-nums">{patient.hn || '-'}</span>
                 </div>
-                <div className="py-0.5">
+                <div>
                   <span className="font-semibold text-slate-600">เลขบัตรประชาชน: </span>
                   <span className="font-semibold text-slate-900 tabular-nums">
                     {patientCidFormatted}
                   </span>
                 </div>
-
                 <div>
                   <span className="font-semibold text-slate-600">NAP ID: </span>
                   <span className="font-medium text-slate-900 tabular-nums">
@@ -1468,40 +1467,40 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                     {patientPhoneFormatted}
                   </span>
                 </div>
-
-                <div className="col-span-2 break-words">
+                <div className="break-words">
                   <span className="font-semibold text-slate-600">สิทธิการรักษา: </span>
                   <span className="font-medium text-slate-900">
                     {patient.healthcareScheme || '-'}
                   </span>
                 </div>
-                <div className="col-span-2 break-words">
-                  <span className="font-semibold text-slate-600">วันนัดถัดไป / สถานะ: </span>
-                  <span className="font-medium text-slate-900 tabular-nums">
-                    {patientNextApptFormatted} ({patientStatus})
+                <div className="col-span-3 break-words border-t border-slate-200 pt-1 mt-0.5 flex flex-wrap gap-x-5 gap-y-0.5">
+                  <span>
+                    <span className="font-semibold text-slate-600">วันนัดถัดไป / สถานะ: </span>
+                    <span className="font-medium text-slate-900 tabular-nums">
+                      {patientNextApptFormatted} ({patientStatus})
+                    </span>
                   </span>
+                  {patientUnderlyingText && (
+                    <span className="break-words">
+                      <span className="font-semibold text-slate-600">โรคประจำตัว: </span>
+                      <span className="font-medium text-slate-900">{patientUnderlyingText}</span>
+                    </span>
+                  )}
                 </div>
-
-                {patientUnderlyingText && (
-                  <div className="col-span-4 break-words border-t border-slate-200 pt-1.5 mt-0.5">
-                    <span className="font-semibold text-slate-600">โรคประจำตัว: </span>
-                    <span className="font-medium text-slate-900">{patientUnderlyingText}</span>
-                  </div>
-                )}
               </div>
             </div>
 
-            {/* Printable Flowsheet Table */}
-            <table className="w-full table-fixed border-collapse text-[11px]">
+            {/* Printable Flowsheet Table (Compact Columns for A4 Portrait) */}
+            <table className="w-full table-fixed border-collapse text-[9.5px]">
               <thead>
                 <tr className="bg-slate-200 text-slate-900">
-                  <th className="w-[148px] border border-slate-400 px-2 py-1.5 text-left font-bold">
-                    รายการตรวจ / วันที่
+                  <th className="w-[114px] border border-slate-400 px-1.5 py-1 text-left font-bold leading-tight">
+                    รายการ / วันที่
                   </th>
                   {pageCols.map(col => (
                     <th
                       key={`print-head-${pageIdx}-${col.date}`}
-                      className="border border-slate-400 px-1.5 py-1.5 text-center font-bold tabular-nums whitespace-nowrap"
+                      className="border border-slate-400 px-0.5 py-1 text-center font-bold tabular-nums whitespace-nowrap"
                     >
                       {formatThaiDateBE(col.date)}
                     </th>
@@ -1509,7 +1508,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   {Array.from({ length: emptySlotCount }).map((_, emptyIdx) => (
                     <th
                       key={`print-head-empty-${pageIdx}-${emptyIdx}`}
-                      className="border border-slate-400 px-1.5 py-1.5 text-center font-medium text-slate-400"
+                      className="border border-slate-400 px-0.5 py-1 text-center font-medium text-slate-400"
                     >
                       -
                     </th>
@@ -1521,7 +1520,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   <tr>
                     <td
                       colSpan={totalTableCols}
-                      className="border border-slate-300 px-4 py-8 text-center text-slate-500"
+                      className="border border-slate-300 px-3 py-6 text-center text-slate-500"
                     >
                       ยังไม่มีข้อมูลผล Lab สำหรับผู้ป่วยรายนี้
                     </td>
@@ -1538,7 +1537,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                           <tr className="bg-slate-100">
                             <td
                               colSpan={totalTableCols}
-                              className="border border-slate-300 px-2 py-1 text-[10px] font-bold text-slate-700"
+                              className="border border-slate-300 px-1.5 py-0.5 text-[9px] font-bold text-slate-700"
                             >
                               ผลตรวจทางห้องปฏิบัติการเพิ่มเติม
                             </td>
@@ -1546,7 +1545,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                         )}
                         <tr className={isStriped ? 'bg-slate-50' : 'bg-white'}>
                           <td
-                            className={`border border-slate-300 px-2 py-1 font-bold text-slate-900 leading-tight ${
+                            className={`border border-slate-300 px-1.5 py-0.5 font-bold text-slate-900 leading-tight ${
                               isStriped ? 'bg-slate-100' : 'bg-slate-50/70'
                             }`}
                           >
@@ -1555,7 +1554,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                           {pageCols.map(col => (
                             <td
                               key={`print-cell-${pageIdx}-${row.key}-${col.date}`}
-                              className="border border-slate-300 px-1.5 py-1 align-middle"
+                              className="border border-slate-300 px-1 py-0.5 align-middle leading-tight"
                             >
                               {renderPrintCellContent(row, col)}
                             </td>
@@ -1563,7 +1562,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                           {Array.from({ length: emptySlotCount }).map((_, emptyIdx) => (
                             <td
                               key={`print-cell-empty-${pageIdx}-${row.key}-${emptyIdx}`}
-                              className="border border-slate-300 px-1.5 py-1 text-center text-slate-300"
+                              className="border border-slate-300 px-0.5 py-0.5 text-center text-slate-300"
                             >
                               -
                             </td>

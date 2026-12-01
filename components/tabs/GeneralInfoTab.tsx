@@ -202,7 +202,7 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
                     </div>
                     <div>
                         <p className="text-sm font-semibold text-gray-800">นำเข้าข้อมูลผู้ป่วยจากบัตรประชาชน</p>
-                        <p className="text-xs text-gray-500">อัปรูปหรือถ่ายภาพบัตรเพื่อกรอกเลขบัตร ชื่อ-สกุล วันเกิด เพศ และที่อยู่อัตโนมัติ</p>
+                        <p className="text-xs text-gray-500">อ่านจากเครื่องเสียบบัตร USB (แม่นยำ 100%) หรือถ่ายภาพ/อัปรูปบัตรออฟไลน์ (ฟรี ไม่ใช้ AI)</p>
                     </div>
                 </div>
                 <button

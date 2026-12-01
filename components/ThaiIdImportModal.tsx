@@ -1,8 +1,25 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { CameraIcon, UploadIcon, IdCardIcon, RefreshIcon, XIcon } from './icons';
-import { ThaiAddressSelector, matchThaiAddress } from './ThaiAddressSelector';
+import {
+  CameraIcon,
+  DownloadIcon,
+  IdCardIcon,
+  RefreshIcon,
+  SmartCardIcon,
+  UploadIcon,
+  XIcon,
+} from './icons';
+import { ThaiAddressSelector } from './ThaiAddressSelector';
 import { DateInput } from './DateInput';
 import { formatThaiCitizenId, inputClass, labelClass } from './utils';
+import { extractThaiIdWithOfflineOcr } from '../services/thaiIdOcrService';
+import {
+  DEFAULT_SMARTCARD_BRIDGE_URL,
+  downloadWindowsSmartCardBridgeBat,
+  getSavedSmartCardBridgeUrl,
+  readFromSmartCardBridge,
+  readFromWebUsbSmartCard,
+  saveSmartCardBridgeUrl,
+} from '../services/thaiSmartCardService';
 
 export interface ThaiIdExtractedData {
   cid: string;
@@ -37,14 +54,14 @@ const EMPTY_FORM: ThaiIdExtractedData = {
   address: '',
 };
 
-type ModalMode = 'choose' | 'camera' | 'review';
+type ModalMode = 'choose' | 'smartcard' | 'camera' | 'review';
 
-function resizeSourceToJpeg(
+function resizeSourceToDataUrl(
   source: HTMLImageElement | HTMLVideoElement,
   sourceWidth: number,
   sourceHeight: number
-): { dataUrl: string; base64: string; mimeType: 'image/jpeg' } {
-  const maxDimension = 1600;
+): string {
+  const maxDimension = 1800;
   let targetWidth = sourceWidth;
   let targetHeight = sourceHeight;
 
@@ -64,19 +81,20 @@ function resizeSourceToJpeg(
   }
 
   ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-  const base64 = dataUrl.split(',')[1] || '';
-
-  return { dataUrl, base64, mimeType: 'image/jpeg' };
+  return canvas.toDataURL('image/jpeg', 0.92);
 }
 
-function fileToCompressedJpeg(file: File): Promise<{ dataUrl: string; base64: string; mimeType: 'image/jpeg' }> {
+function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
       try {
-        const result = resizeSourceToJpeg(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+        const result = resizeSourceToDataUrl(
+          img,
+          img.naturalWidth || img.width,
+          img.naturalHeight || img.height
+        );
         resolve(result);
       } catch (err) {
         reject(err);
@@ -99,11 +117,17 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
   submitLabel = 'บันทึกข้อมูลลงประวัติผู้ป่วย',
 }) => {
   const [mode, setMode] = useState<ModalMode>('choose');
+  const [extractSource, setExtractSource] = useState<'ocr' | 'smartcard'>('ocr');
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [isExtracting, setIsExtracting] = useState(false);
+  const [ocrProgressPct, setOcrProgressPct] = useState<number>(0);
+  const [ocrStatusText, setOcrStatusText] = useState<string>('');
   const [isCameraStarting, setIsCameraStarting] = useState(false);
+  const [isReadingCard, setIsReadingCard] = useState(false);
+  const [bridgeUrl, setBridgeUrl] = useState<string>(() => getSavedSmartCardBridgeUrl());
   const [error, setError] = useState<string>('');
+  const [warning, setWarning] = useState<string>('');
   const [formState, setFormState] = useState<ThaiIdExtractedData>(EMPTY_FORM);
   const [hasExtracted, setHasExtracted] = useState(false);
 
@@ -125,10 +149,15 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
   const resetAll = useCallback(() => {
     stopCamera();
     setMode('choose');
+    setExtractSource('ocr');
     setPreviewUrl('');
     setIsExtracting(false);
+    setOcrProgressPct(0);
+    setOcrStatusText('');
     setIsCameraStarting(false);
+    setIsReadingCard(false);
     setError('');
+    setWarning('');
     setFormState(EMPTY_FORM);
     setHasExtracted(false);
   }, [stopCamera]);
@@ -146,6 +175,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     async (requestedFacing: 'environment' | 'user' = facingMode) => {
       stopCamera();
       setError('');
+      setWarning('');
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setError('เบราว์เซอร์ไม่รองรับการเปิดกล้องโดยตรง สามารถใช้ปุ่มถ่ายรูปผ่านกล้องอุปกรณ์ด้านล่างแทนได้');
@@ -173,7 +203,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
       } catch {
         stopCamera();
         setMode('choose');
-        setError('ไม่สามารถเข้าถึงกล้องได้ กรุณาอนุญาตการใช้กล้อง หรือเลือกถ่ายภาพผ่านอุปกรณ์ / อัปรูปที่มีอยู่');
+        setError('ไม่สามารถเข้าถึงกล้องได้ กรุณาอนุญาตการใช้กล้อง หรือเลือกอัปรูปที่มีอยู่');
       } finally {
         setIsCameraStarting(false);
       }
@@ -181,7 +211,6 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     [facingMode, stopCamera]
   );
 
-  // Attach active stream once video element mounts
   useEffect(() => {
     if (mode === 'camera' && streamRef.current && videoRef.current && !videoRef.current.srcObject) {
       videoRef.current.srcObject = streamRef.current;
@@ -189,43 +218,22 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     }
   }, [mode]);
 
-  const processOcrImage = async (dataUrl: string, base64: string, mimeType: 'image/jpeg') => {
+  const processOcrImage = async (dataUrl: string) => {
     stopCamera();
+    setExtractSource('ocr');
     setPreviewUrl(dataUrl);
     setMode('review');
     setIsExtracting(true);
+    setOcrProgressPct(5);
+    setOcrStatusText('กำลังเริ่มต้นระบบอ่านข้อความออฟไลน์...');
     setError('');
+    setWarning('');
     setHasExtracted(false);
 
     try {
-      const response = await fetch('/api/ocr/thai-id', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: base64,
-          mimeType,
-        }),
-      });
-
-      const rawResponseText = await response.text();
-      let payload: { data?: ThaiIdExtractedData; error?: string } = {};
-      if (rawResponseText) {
-        try {
-          payload = JSON.parse(rawResponseText) as { data?: ThaiIdExtractedData; error?: string };
-        } catch {
-          payload = { error: `ไม่สามารถอ่านคำตอบจากเซิร์ฟเวอร์ (HTTP ${response.status})` };
-        }
-      }
-
-      if (!response.ok || !payload.data) {
-        throw new Error(payload.error || `ไม่สามารถอ่านข้อมูลจากบัตรประชาชนได้ (HTTP ${response.status})`);
-      }
-
-      const ocr = payload.data;
-      const matchedAddr = await matchThaiAddress({
-        province: ocr.province,
-        district: ocr.district,
-        subdistrict: ocr.subdistrict,
+      const ocr = await extractThaiIdWithOfflineOcr(dataUrl, (pct, status) => {
+        setOcrProgressPct(pct);
+        setOcrStatusText(status);
       });
 
       setFormState({
@@ -235,16 +243,65 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
         lastName: ocr.lastName || '',
         dob: ocr.dob || '',
         sex: ocr.sex || '',
-        province: matchedAddr.province || '',
-        district: matchedAddr.district || '',
-        subdistrict: matchedAddr.subdistrict || '',
+        province: ocr.province || '',
+        district: ocr.district || '',
+        subdistrict: ocr.subdistrict || '',
         address: ocr.address || '',
       });
       setHasExtracted(true);
+
+      if (!ocr.cid && !ocr.firstName) {
+        setWarning(
+          'ภาพอาจมีแสงสะท้อนหรือเอียงมาก ทำให้อ่านข้อความได้ไม่ครบถ้วน กรุณาตรวจสอบ/แก้ไขข้อมูลด้านขวา หรือถ่ายรูปใหม่ให้ชัดเจนขึ้น'
+        );
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการอ่านข้อมูลบัตรประชาชน');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'เกิดข้อผิดพลาดในการอ่านข้อมูลบัตรประชาชนด้วย Tesseract OCR'
+      );
     } finally {
       setIsExtracting(false);
+    }
+  };
+
+  const handleReadSmartCardBridge = async () => {
+    setError('');
+    setWarning('');
+    setIsReadingCard(true);
+    saveSmartCardBridgeUrl(bridgeUrl);
+
+    try {
+      const cardData = await readFromSmartCardBridge(bridgeUrl);
+      setExtractSource('smartcard');
+      setPreviewUrl('');
+      setFormState(cardData);
+      setHasExtracted(true);
+      setMode('review');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ไม่สามารถอ่านบัตรจากเครื่องอ่านบัตรได้');
+    } finally {
+      setIsReadingCard(false);
+    }
+  };
+
+  const handleReadWebUsb = async () => {
+    setError('');
+    setWarning('');
+    setIsReadingCard(true);
+
+    try {
+      const cardData = await readFromWebUsbSmartCard();
+      setExtractSource('smartcard');
+      setPreviewUrl('');
+      setFormState(cardData);
+      setHasExtracted(true);
+      setMode('review');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ไม่สามารถเชื่อมต่อ WebUSB กับเครื่องอ่านบัตรได้');
+    } finally {
+      setIsReadingCard(false);
     }
   };
 
@@ -260,8 +317,8 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
 
     try {
       setError('');
-      const compressed = await fileToCompressedJpeg(file);
-      await processOcrImage(compressed.dataUrl, compressed.base64, compressed.mimeType);
+      const dataUrl = await fileToDataUrl(file);
+      await processOcrImage(dataUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดรูปภาพได้');
     }
@@ -275,8 +332,8 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     }
 
     try {
-      const captured = resizeSourceToJpeg(video, video.videoWidth, video.videoHeight);
-      await processOcrImage(captured.dataUrl, captured.base64, captured.mimeType);
+      const dataUrl = resizeSourceToDataUrl(video, video.videoWidth, video.videoHeight);
+      await processOcrImage(dataUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ไม่สามารถถ่ายภาพได้');
     }
@@ -335,7 +392,9 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-900">นำเข้าข้อมูลจากบัตรประชาชน</h3>
-              <p className="text-xs text-slate-500">อัปโหลดรูปหรือถ่ายภาพบัตรประชาชนเพื่อกรอกข้อมูลอัตโนมัติ</p>
+              <p className="text-xs text-slate-500">
+                รองรับทั้งเครื่องอ่านบัตร USB (แม่นยำ 100%) และระบบอ่านข้อความจากภาพออฟไลน์ (ฟรี ไม่ใช้ AI)
+              </p>
             </div>
           </div>
           <button
@@ -380,45 +439,201 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
             </div>
           )}
 
+          {warning && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-start justify-between gap-3">
+              <span>{warning}</span>
+              <button
+                type="button"
+                onClick={() => setWarning('')}
+                className="text-amber-600 hover:text-amber-800 text-xs font-semibold shrink-0"
+              >
+                ปิด
+              </button>
+            </div>
+          )}
+
           {mode === 'choose' && (
-            <div className="py-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="py-2 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setWarning('');
+                    setMode('smartcard');
+                  }}
+                  className="group relative flex flex-col items-center justify-center gap-3 p-6 rounded-2xl border-2 border-emerald-400 bg-emerald-50/50 hover:border-emerald-600 hover:bg-emerald-50 transition-all text-center"
+                >
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
+                    แนะนำ • แม่นยำ 100%
+                  </span>
+                  <div className="w-14 h-14 rounded-2xl bg-emerald-100 group-hover:bg-emerald-600 text-emerald-700 group-hover:text-white flex items-center justify-center transition-colors">
+                    <SmartCardIcon className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <p className="text-base font-bold text-slate-800">เครื่องเสียบบัตร USB</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      อ่านจากชิปบัตรประชาชนโดยตรง (ไม่ใช้ AI • ไม่มีค่าใช้จ่าย)
+                    </p>
+                  </div>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => uploadInputRef.current?.click()}
-                  className="group flex flex-col items-center justify-center gap-3 p-8 rounded-2xl border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/50 transition-all text-center"
+                  className="group flex flex-col items-center justify-center gap-3 p-6 rounded-2xl border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/40 transition-all text-center"
                 >
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">
+                    Tesseract OCR • ฟรี
+                  </span>
                   <div className="w-14 h-14 rounded-2xl bg-slate-100 group-hover:bg-emerald-100 text-slate-600 group-hover:text-emerald-700 flex items-center justify-center transition-colors">
                     <UploadIcon className="w-7 h-7" />
                   </div>
                   <div>
                     <p className="text-base font-bold text-slate-800">อัพรูปจากภาพที่มีอยู่</p>
-                    <p className="text-xs text-slate-500 mt-1">เลือกไฟล์ภาพบัตรประชาชนจากเครื่อง (JPG, PNG, WEBP)</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      เลือกไฟล์รูปบัตรประชาชนจากเครื่อง (อ่านออฟไลน์ ไม่ใช้ AI)
+                    </p>
                   </div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => startCamera('environment')}
-                  className="group flex flex-col items-center justify-center gap-3 p-8 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/30 hover:border-emerald-600 hover:bg-emerald-50 transition-all text-center"
+                  className="group flex flex-col items-center justify-center gap-3 p-6 rounded-2xl border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/40 transition-all text-center"
                 >
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-100 group-hover:bg-emerald-600 text-emerald-700 group-hover:text-white flex items-center justify-center transition-colors">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">
+                    Tesseract OCR • ฟรี
+                  </span>
+                  <div className="w-14 h-14 rounded-2xl bg-slate-100 group-hover:bg-emerald-100 text-slate-600 group-hover:text-emerald-700 flex items-center justify-center transition-colors">
                     <CameraIcon className="w-7 h-7" />
                   </div>
                   <div>
-                    <p className="text-base font-bold text-slate-800">ถ่ายรูป</p>
-                    <p className="text-xs text-slate-500 mt-1">เปิดกล้องเพื่อถ่ายภาพบัตรประชาชนและกรอกข้อมูลทันที</p>
+                    <p className="text-base font-bold text-slate-800">ถ่ายรูปบัตร</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      เปิดกล้องถ่ายภาพบัตรเพื่ออ่านข้อความออฟไลน์บนเครื่อง
+                    </p>
                   </div>
                 </button>
               </div>
 
-              <div className="mt-5 text-center">
+              <div className="text-center">
                 <button
                   type="button"
                   onClick={() => nativeCameraInputRef.current?.click()}
                   className="text-xs text-slate-500 hover:text-emerald-700 underline"
                 >
                   หรือเปิดแอปกล้องของอุปกรณ์โดยตรง
+                </button>
+              </div>
+            </div>
+          )}
+
+          {mode === 'smartcard' && (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <SmartCardIcon className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h4 className="text-base font-bold text-slate-900">
+                      อ่านข้อมูลจากเครื่องเสียบบัตรประชาชน (USB Smart Card)
+                    </h4>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      เสียบเครื่องอ่านบัตรและสอดบัตรประชาชนให้เรียบร้อย แล้วกดปุ่มอ่านข้อมูลด้านขวา
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleReadSmartCardBridge}
+                  disabled={isReadingCard}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 shadow-sm disabled:opacity-60 shrink-0"
+                >
+                  <SmartCardIcon className="w-4 h-4" />
+                  {isReadingCard ? 'กำลังอ่านบัตร...' : 'อ่านข้อมูลจากบัตรที่เสียบอยู่'}
+                </button>
+              </div>
+
+              {/* Windows Local Bridge Setup Guide */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h5 className="text-sm font-bold text-slate-800">
+                      ตัวเชื่อมต่อเครื่องอ่านบัตรสำหรับ Windows (ไม่ต้องติดตั้งโปรแกรมเสริม)
+                    </h5>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      ใช้ PowerShell ที่มีอยู่แล้วใน Windows อ่านชิปบัตรโดยตรง (ฟรี 100% รองรับ ACR38 / ACR39 และหัวอ่านมาตรฐาน PC/SC ทุกรุ่น)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={downloadWindowsSmartCardBridgeBat}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-emerald-700 bg-white border border-emerald-300 rounded-xl hover:bg-emerald-50 shrink-0"
+                  >
+                    <DownloadIcon className="w-4 h-4" />
+                    ดาวน์โหลด ThaiID-SmartCard-Bridge.bat
+                  </button>
+                </div>
+
+                <ol className="list-decimal list-inside text-xs text-slate-700 space-y-1 bg-white p-3.5 rounded-xl border border-slate-200">
+                  <li>กดปุ่ม <b>ดาวน์โหลด ThaiID-SmartCard-Bridge.bat</b> ด้านบน</li>
+                  <li>ดับเบิลคลิกเปิดไฟล์ที่โหลดมาบนเครื่องคอมพิวเตอร์ที่เสียบหัวอ่านบัตร (เปิดหน้าต่างสีดำค้างไว้ขณะใช้งาน)</li>
+                  <li>สอดบัตรประชาชนเข้าเครื่องอ่าน แล้วกลับมาคลิกปุ่ม <b>อ่านข้อมูลจากบัตรที่เสียบอยู่</b> ด้านบน</li>
+                </ol>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end pt-1">
+                  <div className="sm:col-span-8">
+                    <label htmlFor="smartcard-bridge-url" className="block text-xs font-semibold text-slate-700 mb-1">
+                      ที่อยู่ Local Agent (กรณีคลินิกมีโปรแกรมอ่านบัตรของเดิมอยู่แล้ว สามารถเปลี่ยน URL ได้)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="smartcard-bridge-url"
+                        type="text"
+                        value={bridgeUrl}
+                        onChange={(e) => setBridgeUrl(e.target.value)}
+                        className="flex-1 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                        placeholder={DEFAULT_SMARTCARD_BRIDGE_URL}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBridgeUrl(DEFAULT_SMARTCARD_BRIDGE_URL);
+                          saveSmartCardBridgeUrl(DEFAULT_SMARTCARD_BRIDGE_URL);
+                        }}
+                        className="px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100"
+                      >
+                        ค่าเริ่มต้น
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <button
+                      type="button"
+                      onClick={handleReadWebUsb}
+                      disabled={isReadingCard}
+                      className="w-full px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 disabled:opacity-50"
+                      title="สำหรับเครื่องที่ไม่ได้ล็อกไดรเวอร์ไว้กับระบบ OS"
+                    >
+                      ลองอ่านผ่าน WebUSB โดยตรง
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setMode('choose');
+                  }}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50"
+                >
+                  ย้อนกลับ
                 </button>
               </div>
             </div>
@@ -487,45 +702,92 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
           {mode === 'review' && (
             <form id="thai-id-import-form" onSubmit={handleSubmit} className="space-y-6">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Image Preview & Re-capture */}
+                {/* Left Column: SmartCard status or OCR Preview */}
                 <div className="lg:col-span-5 space-y-3">
-                  <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-[1.586/1] flex items-center justify-center relative">
-                    {previewUrl ? (
-                      <img src={previewUrl} alt="ภาพบัตรประชาชน" className="w-full h-full object-contain" />
-                    ) : null}
-                    {isExtracting && (
-                      <div className="absolute inset-0 bg-slate-900/65 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4 text-center">
-                        <div className="w-9 h-9 border-3 border-emerald-400 border-t-transparent rounded-full animate-spin mb-3" />
-                        <p className="text-sm font-semibold">กำลังอ่านข้อมูลจากบัตรประชาชน...</p>
-                        <p className="text-xs text-slate-300 mt-1">ระบบกำลังกรอกข้อมูลให้อัตโนมัติ</p>
+                  {extractSource === 'smartcard' ? (
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 space-y-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                          <SmartCardIcon className="w-6 h-6" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-emerald-950">
+                            อ่านข้อมูลจากชิปบัตรประชาชนสำเร็จ
+                          </p>
+                          <p className="text-xs text-emerald-700">
+                            ข้อมูลถูกดึงตรงจากหัวอ่าน USB Smart Card (ความถูกต้อง 100%)
+                          </p>
+                        </div>
                       </div>
-                    )}
-                  </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={isExtracting}
-                      onClick={() => startCamera(facingMode)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-50"
-                    >
-                      <CameraIcon className="w-4 h-4" />
-                      ถ่ายรูปใหม่
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isExtracting}
-                      onClick={() => uploadInputRef.current?.click()}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
-                    >
-                      <UploadIcon className="w-4 h-4" />
-                      เลือกรูปอื่น
-                    </button>
-                  </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setMode('smartcard')}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100"
+                        >
+                          <RefreshIcon className="w-3.5 h-3.5" />
+                          อ่านบัตรอื่น
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMode('choose')}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+                        >
+                          เลือกวิธีอื่น
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-[1.586/1] flex items-center justify-center relative">
+                        {previewUrl ? (
+                          <img src={previewUrl} alt="ภาพบัตรประชาชน" className="w-full h-full object-contain" />
+                        ) : null}
+                        {isExtracting && (
+                          <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-5 text-center">
+                            <div className="w-9 h-9 border-3 border-emerald-400 border-t-transparent rounded-full animate-spin mb-3" />
+                            <p className="text-sm font-semibold">
+                              {ocrStatusText || 'กำลังอ่านข้อความด้วย Tesseract OCR...'}
+                            </p>
+                            <progress
+                              value={ocrProgressPct}
+                              max={100}
+                              className="w-full max-w-[220px] h-2 mt-2.5 rounded-full overflow-hidden accent-emerald-400"
+                            />
+                            <p className="text-[11px] text-slate-300 mt-1.5">
+                              {ocrProgressPct}% (ประมวลผลบนเครื่องฟรี ไม่ใช้ AI)
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={isExtracting}
+                          onClick={() => startCamera(facingMode)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-50"
+                        >
+                          <CameraIcon className="w-4 h-4" />
+                          ถ่ายรูปใหม่
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isExtracting}
+                          onClick={() => uploadInputRef.current?.click()}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+                        >
+                          <UploadIcon className="w-4 h-4" />
+                          เลือกรูปอื่น
+                        </button>
+                      </div>
+                    </>
+                  )}
 
                   {hasExtracted && !isExtracting && (
                     <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800">
-                      อ่านข้อมูลสำเร็จแล้ว กรุณาตรวจสอบความถูกต้องก่อนบันทึก (ช่องที่เว้นว่างจะคงข้อมูลเดิมของผู้ป่วยไว้)
+                      กรุณาตรวจสอบความถูกต้องของข้อมูลด้านขวาให้เรียบร้อยก่อนกดบันทึก (ช่องที่เว้นว่างจะคงข้อมูลเดิมของผู้ป่วยไว้)
                     </div>
                   )}
                 </div>

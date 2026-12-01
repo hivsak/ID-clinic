@@ -1,11 +1,7 @@
 import { createWorker, PSM } from 'tesseract.js';
 import { loadThaiAddressData, matchThaiAddress } from '../components/ThaiAddressSelector';
 
-export type BwFilterMode = 'adaptive' | 'threshold' | 'grayscale';
-
 export interface OcrEnhanceOptions {
-  bwMode?: BwFilterMode;
-  thresholdLevel?: number; // 70 - 200 (used when bwMode === 'threshold')
   isTightCardCrop?: boolean; // true when captured from the card guide box
 }
 
@@ -20,7 +16,6 @@ export interface ThaiIdOcrResult {
   district: string;
   subdistrict: string;
   address: string;
-  processedPreviewUrl?: string;
   rawText?: string;
 }
 
@@ -432,7 +427,8 @@ async function parseAddressBlockText(rawAddrText: string): Promise<{
   // Strip the label "ที่อยู่" (including common OCR variations) so only content AFTER it remains
   let joined = filteredLines
     .join(' ')
-    .replace(/^.*?(?:ที่อยู่|ทีอยู่|ที่อยุ่|ที่อย่|ท่อยู่|ท่อยุ่|ที่อปู่|ท่อยุ|ที่อย|ท่อย)\s*/g, '')
+    .replace(/^.*?(?:ที่\s*อยู่|ที\s*อยู่|ที่\s*อยุ่|ที่\s*อย่|ท่\s*อยู่|ท่อยู่|ท่อยุ่|ที่อปู่|ท่อยุ|ทอยู่|ที่อย|ท่อย)\s*/g, '')
+    .replace(/^(?:อยู่(?=\s+\d))\s*/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -570,10 +566,11 @@ function createRotatedImageCanvas(img: HTMLImageElement, rotateRadians = 0): HTM
   return canvas;
 }
 
-function processCanvasBw(
+type AutoPreprocessStrategy = 'normalized_gray' | 'adaptive_bw';
+
+function preprocessZoneCanvas(
   sourceCanvas: HTMLCanvasElement,
-  mode: BwFilterMode = 'adaptive',
-  thresholdLevel = 135,
+  strategy: AutoPreprocessStrategy = 'normalized_gray',
   cropNorm?: CropRectNorm
 ): HTMLCanvasElement {
   const sx = cropNorm ? Math.max(0, Math.floor(sourceCanvas.width * cropNorm.x)) : 0;
@@ -605,36 +602,12 @@ function processCanvasBw(
   const totalPixels = outW * outH;
   const gray = new Uint8Array(totalPixels);
 
+  // Red/Green-weighted luminance naturally suppresses blue/cyan card security patterns while keeping dark ink sharp
   for (let p = 0, i = 0; p < totalPixels; p += 1, i += 4) {
-    gray[p] = Math.round(0.25 * data[i] + 0.62 * data[i + 1] + 0.13 * data[i + 2]);
+    gray[p] = Math.round(0.38 * data[i] + 0.50 * data[i + 1] + 0.12 * data[i + 2]);
   }
 
-  if (mode === 'grayscale') {
-    const contrast = 1.45;
-    const intercept = 128 * (1 - contrast);
-    for (let p = 0; p < totalPixels; p += 1) {
-      const val = Math.max(0, Math.min(255, Math.round(gray[p] * contrast + intercept)));
-      const p4 = p * 4;
-      data[p4] = val;
-      data[p4 + 1] = val;
-      data[p4 + 2] = val;
-    }
-    ctx.putImageData(imageData, 0, 0);
-    return canvas;
-  }
-
-  if (mode === 'threshold') {
-    for (let p = 0; p < totalPixels; p += 1) {
-      const val = gray[p] < thresholdLevel ? 0 : 255;
-      const p4 = p * 4;
-      data[p4] = val;
-      data[p4 + 1] = val;
-      data[p4 + 2] = val;
-    }
-    ctx.putImageData(imageData, 0, 0);
-    return canvas;
-  }
-
+  // Fast integral image for local illumination & glare flattening
   const integral = new Int32Array((outW + 1) * (outH + 1));
   const stride = outW + 1;
   for (let y = 1; y <= outH; y += 1) {
@@ -648,7 +621,37 @@ function processCanvasBw(
     }
   }
 
-  const radius = cropNorm ? 24 : 18;
+  const radius = cropNorm ? 26 : 20;
+
+  if (strategy === 'normalized_gray') {
+    for (let y = 0; y < outH; y += 1) {
+      const y0 = Math.max(0, y - radius);
+      const y1 = Math.min(outH - 1, y + radius);
+      for (let x = 0; x < outW; x += 1) {
+        const x0 = Math.max(0, x - radius);
+        const x1 = Math.min(outW - 1, x + radius);
+        const count = (x1 - x0 + 1) * (y1 - y0 + 1);
+        const sum =
+          integral[(y1 + 1) * stride + (x1 + 1)] -
+          integral[y0 * stride + (x1 + 1)] -
+          integral[(y1 + 1) * stride + x0] +
+          integral[y0 * stride + x0];
+        const localMean = sum / count;
+        const bgEst = Math.min(255, Math.max(45, localMean * 1.08 + 8));
+        const idx = y * outW + x;
+        const ratio = gray[idx] / bgEst;
+        const val = Math.max(0, Math.min(255, Math.round(((ratio - 0.42) / 0.5) * 255)));
+        const p4 = idx * 4;
+        data[p4] = val;
+        data[p4 + 1] = val;
+        data[p4 + 2] = val;
+      }
+    }
+    ctx.putImageData(imageData, 0, 0);
+    return canvas;
+  }
+
+  // Fallback strategy: Bradley adaptive binarization
   const delta = 14;
   for (let y = 0; y < outH; y += 1) {
     const y0 = Math.max(0, y - radius);
@@ -756,31 +759,14 @@ function subCrop(parent: CropRectNorm, child: CropRectNorm): CropRectNorm {
   };
 }
 
-export async function renderBlackAndWhitePreview(
-  dataUrl: string,
-  mode: BwFilterMode = 'adaptive',
-  thresholdLevel = 135
-): Promise<string> {
-  const img = await loadImageElement(dataUrl);
-  const rotated = createRotatedImageCanvas(img, 0);
-  const canvas = processCanvasBw(rotated, mode, thresholdLevel);
-  return canvas.toDataURL('image/jpeg', 0.9);
-}
-
 export async function extractThaiIdWithOfflineOcr(
   dataUrl: string,
   onProgress?: OcrProgressCallback,
   options?: OcrEnhanceOptions
 ): Promise<ThaiIdOcrResult> {
-  const bwMode = options?.bwMode || 'adaptive';
-  const thresholdLevel = options?.thresholdLevel ?? 135;
-
-  onProgress?.(5, 'กำลังแปลงภาพเป็นขาวดำลดแสงสะท้อน...');
+  onProgress?.(5, 'กำลังปรับความคมชัดและลดแสงสะท้อนอัตโนมัติ...');
   const img = await loadImageElement(dataUrl);
   const baseCanvas = createRotatedImageCanvas(img, 0);
-
-  const previewBwCanvas = processCanvasBw(baseCanvas, bwMode, thresholdLevel);
-  const processedPreviewUrl = previewBwCanvas.toDataURL('image/jpeg', 0.9);
 
   const aspect = baseCanvas.width / Math.max(1, baseCanvas.height);
   const looksLikeCroppedCard = Boolean(options?.isTightCardCrop) || (aspect >= 1.4 && aspect <= 1.78);
@@ -799,17 +785,14 @@ export async function extractThaiIdWithOfflineOcr(
   });
 
   try {
-    // Pass 1: Orientation & anchor lines (with blocks enabled!)
+    // Pass 1: Orientation & anchor lines using automatic illumination-flattened grayscale
     stagePct = 15;
-    stageLabel = 'กำลังตรวจตำแหน่งข้อมูลบนบัตร (รอบที่ 1)...';
+    stageLabel = 'กำลังตรวจตำแหน่งข้อมูลบนบัตร...';
     await worker.setParameters({
       tessedit_pageseg_mode: PSM.AUTO,
       preserve_interword_spaces: '1',
     });
-    const fullScanCanvas =
-      bwMode === 'grayscale'
-        ? processCanvasBw(baseCanvas, 'grayscale', thresholdLevel)
-        : previewBwCanvas;
+    const fullScanCanvas = preprocessZoneCanvas(baseCanvas, 'normalized_gray');
     const res1 = await worker.recognize(fullScanCanvas, { rotateAuto: true }, { text: true, blocks: true });
     const rawFull1 = res1?.data?.text || '';
     const detectedAngle = res1?.data?.rotateRadians || 0;
@@ -827,19 +810,13 @@ export async function extractThaiIdWithOfflineOcr(
       }
     }
 
-    const activeBwMode: BwFilterMode = bwMode === 'grayscale' ? 'adaptive' : bwMode;
-
     // Zone crops matching standard Thai National ID Card geometry
-    // 1) CID strip (top-center-right): x 32%..90%, y 11%..30%
     const cidZone = subCrop(cardBox, { x: 0.32, y: 0.11, w: 0.58, h: 0.19 });
-    // 2) Thai Name strip: x 20%..76%, y 24%..42%
     const nameZone = subCrop(cardBox, { x: 0.2, y: 0.24, w: 0.56, h: 0.18 });
-    // 3) DOB strip: x 32%..74%, y 43%..59%
     const dobZone = subCrop(cardBox, { x: 0.32, y: 0.43, w: 0.42, h: 0.16 });
-    // 4) Address strip (strictly above Issue/Expiry date row at y >= 83%): x 5%..71%, y 62%..82.5%
     const addrZone = subCrop(cardBox, { x: 0.05, y: 0.62, w: 0.66, h: 0.205 });
 
-    // --- Pass 2: Strict Digit-Only CID Zone ---
+    // --- Pass 2: Strict Digit-Only CID Zone (Primary normalized_gray -> Fallback adaptive_bw) ---
     stagePct = 34;
     stageLabel = 'กำลังอ่านเลขบัตรประชาชน 13 หลัก...';
     await worker.reinitialize('eng');
@@ -848,16 +825,16 @@ export async function extractThaiIdWithOfflineOcr(
       tessedit_char_whitelist: '0123456789 ',
     });
 
-    const cidBwCanvas = processCanvasBw(rotatedCanvas, activeBwMode, thresholdLevel, cidZone);
-    const resCidBw = await worker.recognize(cidBwCanvas, { rotateAuto: false });
-    let cid = extractCitizenIdFromText(resCidBw?.data?.text || '');
+    const cidGrayCanvas = preprocessZoneCanvas(rotatedCanvas, 'normalized_gray', cidZone);
+    const resCidGray = await worker.recognize(cidGrayCanvas, { rotateAuto: false });
+    let cid = extractCitizenIdFromText(resCidGray?.data?.text || '');
 
     if (!isValidThaiCitizenId(cid)) {
-      const cidGrayCanvas = processCanvasBw(rotatedCanvas, 'grayscale', thresholdLevel, cidZone);
-      const resCidGray = await worker.recognize(cidGrayCanvas, { rotateAuto: false });
-      const grayCid = extractCitizenIdFromText(resCidGray?.data?.text || '');
-      if (isValidThaiCitizenId(grayCid) || !cid) {
-        cid = grayCid || cid;
+      const cidBwCanvas = preprocessZoneCanvas(rotatedCanvas, 'adaptive_bw', cidZone);
+      const resCidBw = await worker.recognize(cidBwCanvas, { rotateAuto: false });
+      const bwCid = extractCitizenIdFromText(resCidBw?.data?.text || '');
+      if (isValidThaiCitizenId(bwCid) || !cid) {
+        cid = bwCid || cid;
       }
     }
 
@@ -877,31 +854,30 @@ export async function extractThaiIdWithOfflineOcr(
       preserve_interword_spaces: '1',
     });
 
-    const nameBwCanvas = processCanvasBw(rotatedCanvas, activeBwMode, thresholdLevel, nameZone);
-    const resNameBw = await worker.recognize(nameBwCanvas, { rotateAuto: false });
-    let rawNameText = resNameBw?.data?.text || '';
+    const nameGrayCanvas = preprocessZoneCanvas(rotatedCanvas, 'normalized_gray', nameZone);
+    const resNameGray = await worker.recognize(nameGrayCanvas, { rotateAuto: false });
+    let rawNameText = resNameGray?.data?.text || '';
     let nameParsed = extractNameFromZoneText(rawNameText, rawFull1);
 
     if (!nameParsed.firstName || !nameParsed.lastName) {
-      const nameGrayCanvas = processCanvasBw(rotatedCanvas, 'grayscale', thresholdLevel, nameZone);
-      const resNameGray = await worker.recognize(nameGrayCanvas, { rotateAuto: false });
-      const rawNameGray = resNameGray?.data?.text || '';
-      const grayNameParsed = extractNameFromZoneText(rawNameGray, rawFull1);
+      const nameBwCanvas = preprocessZoneCanvas(rotatedCanvas, 'adaptive_bw', nameZone);
+      const resNameBw = await worker.recognize(nameBwCanvas, { rotateAuto: false });
+      const rawNameBw = resNameBw?.data?.text || '';
+      const bwNameParsed = extractNameFromZoneText(rawNameBw, rawFull1);
       if (
-        (grayNameParsed.firstName && !nameParsed.firstName) ||
-        (grayNameParsed.lastName && !nameParsed.lastName)
+        (bwNameParsed.firstName && !nameParsed.firstName) ||
+        (bwNameParsed.lastName && !nameParsed.lastName)
       ) {
         nameParsed = {
-          title: grayNameParsed.title || nameParsed.title,
-          firstName: grayNameParsed.firstName || nameParsed.firstName,
-          lastName: grayNameParsed.lastName || nameParsed.lastName,
-          sex: grayNameParsed.sex || nameParsed.sex,
+          title: bwNameParsed.title || nameParsed.title,
+          firstName: bwNameParsed.firstName || nameParsed.firstName,
+          lastName: bwNameParsed.lastName || nameParsed.lastName,
+          sex: bwNameParsed.sex || nameParsed.sex,
         };
-        rawNameText = `${rawNameText}\n${rawNameGray}`.trim();
+        rawNameText = `${rawNameText}\n${rawNameBw}`.trim();
       }
     }
 
-    // Fallback: if uploaded full image had odd margins and name still missing, try full text
     if (!nameParsed.firstName) {
       const fullFallbackName = extractNameFromZoneText(rawFull1, rawFull1);
       if (fullFallbackName.firstName) {
@@ -911,24 +887,24 @@ export async function extractThaiIdWithOfflineOcr(
 
     stagePct = 70;
     stageLabel = 'กำลังอ่านที่อยู่ (เฉพาะภาษาไทย)...';
-    const addrBwCanvas = processCanvasBw(rotatedCanvas, activeBwMode, thresholdLevel, addrZone);
-    const resAddrBw = await worker.recognize(addrBwCanvas, { rotateAuto: false });
-    let rawAddrText = resAddrBw?.data?.text || '';
+    const addrGrayCanvas = preprocessZoneCanvas(rotatedCanvas, 'normalized_gray', addrZone);
+    const resAddrGray = await worker.recognize(addrGrayCanvas, { rotateAuto: false });
+    let rawAddrText = resAddrGray?.data?.text || '';
     let addrParsed = await parseAddressBlockText(rawAddrText);
 
     if (!addrParsed.address || !addrParsed.province) {
-      const addrGrayCanvas = processCanvasBw(rotatedCanvas, 'grayscale', thresholdLevel, addrZone);
-      const resAddrGray = await worker.recognize(addrGrayCanvas, { rotateAuto: false });
-      const rawAddrGray = resAddrGray?.data?.text || '';
-      const grayAddrParsed = await parseAddressBlockText(rawAddrGray);
+      const addrBwCanvas = preprocessZoneCanvas(rotatedCanvas, 'adaptive_bw', addrZone);
+      const resAddrBw = await worker.recognize(addrBwCanvas, { rotateAuto: false });
+      const rawAddrBw = resAddrBw?.data?.text || '';
+      const bwAddrParsed = await parseAddressBlockText(rawAddrBw);
 
       addrParsed = {
-        address: addrParsed.address || grayAddrParsed.address,
-        subdistrict: addrParsed.subdistrict || grayAddrParsed.subdistrict,
-        district: addrParsed.district || grayAddrParsed.district,
-        province: addrParsed.province || grayAddrParsed.province,
+        address: addrParsed.address || bwAddrParsed.address,
+        subdistrict: addrParsed.subdistrict || bwAddrParsed.subdistrict,
+        district: addrParsed.district || bwAddrParsed.district,
+        province: addrParsed.province || bwAddrParsed.province,
       };
-      rawAddrText = `${rawAddrText}\n${rawAddrGray}`.trim();
+      rawAddrText = `${rawAddrText}\n${rawAddrBw}`.trim();
     }
 
     // --- Pass 4: DOB Zone (tha+eng) ---
@@ -940,8 +916,8 @@ export async function extractThaiIdWithOfflineOcr(
       await worker.setParameters({
         tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
       });
-      const dobBwCanvas = processCanvasBw(rotatedCanvas, activeBwMode, thresholdLevel, dobZone);
-      const resDob = await worker.recognize(dobBwCanvas, { rotateAuto: false });
+      const dobCanvas = preprocessZoneCanvas(rotatedCanvas, 'normalized_gray', dobZone);
+      const resDob = await worker.recognize(dobCanvas, { rotateAuto: false });
       dob = extractDob(resDob?.data?.text || '');
     }
 
@@ -965,7 +941,6 @@ export async function extractThaiIdWithOfflineOcr(
       district: sanitizeThaiNameToken(addrParsed.district),
       subdistrict: sanitizeThaiNameToken(addrParsed.subdistrict),
       address: sanitizeThaiAddressText(addrParsed.address),
-      processedPreviewUrl,
       rawText: rawSummary,
     };
   } finally {

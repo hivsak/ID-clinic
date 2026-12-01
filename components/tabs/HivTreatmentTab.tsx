@@ -921,6 +921,22 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
             }
         });
 
+        patient.stdInfo?.records?.forEach((rec) => {
+            if (!rec.date) return;
+            events.push({
+                id: `std-${rec.id}`,
+                type: MedicalEventType.OTHER,
+                date: rec.date,
+                title: 'วินิจฉัย STD',
+                details: {
+                    'โรคที่พบ':
+                        Array.isArray(rec.diseases) && rec.diseases.length > 0
+                            ? rec.diseases.join(', ')
+                            : '-',
+                },
+            });
+        });
+
         return events
             .slice()
             .sort((a, b) => {
@@ -934,7 +950,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                 title: evt.title || '-',
                 summary: formatEventSummaryLine(evt),
             }));
-    }, [combinedHistory, patient.labInfo]);
+    }, [combinedHistory, patient.labInfo, patient.stdInfo]);
 
     const fallbackPages = useMemo(() => {
         if (chronologicalSummaryRows.length === 0) return [[]];
@@ -1079,6 +1095,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
         patient.deathDate,
         patient.referOutDate,
         patient.underlyingDiseases,
+        patient.stdInfo,
         patient.medicalHistory,
         patient.labInfo,
     ]);
@@ -1269,7 +1286,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
     const patientUnderlyingText =
         patient.underlyingDiseases && patient.underlyingDiseases.length > 0
             ? patient.underlyingDiseases.join(', ')
-            : '';
+            : 'ไม่มี';
     const printDateText = formatThaiDateBE(toLocalISOString(new Date()));
     const tptSummaryText = latestTptEvent
         ? `${latestTptEvent.details['สูตร TPT']} (${formatThaiDateBE(latestTptEvent.date)})`
@@ -1341,12 +1358,10 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                                 {patientNextApptFormatted} ({patientStatus})
                             </span>
                         </span>
-                        {patientUnderlyingText && (
-                            <span className="break-words">
-                                <span className="font-semibold text-slate-600">โรคประจำตัว: </span>
-                                <span className="font-medium text-slate-900">{patientUnderlyingText}</span>
-                            </span>
-                        )}
+                        <span className="break-words">
+                            <span className="font-semibold text-slate-600">โรคประจำตัว: </span>
+                            <span className="font-medium text-slate-900">{patientUnderlyingText}</span>
+                        </span>
                     </div>
                 </div>
             </div>

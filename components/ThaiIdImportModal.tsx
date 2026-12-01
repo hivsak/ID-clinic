@@ -131,6 +131,8 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
   const [warning, setWarning] = useState<string>('');
   const [formState, setFormState] = useState<ThaiIdExtractedData>(EMPTY_FORM);
   const [hasExtracted, setHasExtracted] = useState(false);
+  const [rawOcrText, setRawOcrText] = useState<string>('');
+  const [showRawOcr, setShowRawOcr] = useState<boolean>(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -161,6 +163,8 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     setWarning('');
     setFormState(EMPTY_FORM);
     setHasExtracted(false);
+    setRawOcrText('');
+    setShowRawOcr(false);
   }, [stopCamera]);
 
   useEffect(() => {
@@ -230,6 +234,8 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
     setError('');
     setWarning('');
     setHasExtracted(false);
+    setRawOcrText('');
+    setShowRawOcr(false);
 
     try {
       const ocr = await extractThaiIdWithOfflineOcr(dataUrl, (pct, status) => {
@@ -237,6 +243,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
         setOcrStatusText(status);
       });
 
+      setRawOcrText(ocr.rawText || '');
       setFormState({
         cid: (ocr.cid || '').replace(/\D/g, '').slice(0, 13),
         title: ocr.title || '',
@@ -251,9 +258,14 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
       });
       setHasExtracted(true);
 
-      if (!ocr.cid && !ocr.firstName) {
+      const missingParts: string[] = [];
+      if (!ocr.firstName) missingParts.push('ชื่อ');
+      if (!ocr.lastName) missingParts.push('นามสกุล');
+      if (!ocr.address && !ocr.province) missingParts.push('ที่อยู่');
+
+      if (missingParts.length > 0) {
         setWarning(
-          'ภาพอาจมีแสงสะท้อนหรือเอียงมาก ทำให้อ่านข้อความได้ไม่ครบถ้วน กรุณาตรวจสอบ/แก้ไขข้อมูลด้านขวา หรือถ่ายรูปใหม่ให้ชัดเจนขึ้น'
+          `อ่าน${missingParts.join(', ')}ได้ไม่ครบถ้วน (แสงสะท้อนหรือตัวอักษรขนาดเล็กบนบัตรอาจเบลอ) กรุณาตรวจสอบ/กรอกเพิ่ม หรือถ่ายรูปบัตรให้ตรงและชัดขึ้น`
         );
       }
     } catch (err) {
@@ -787,8 +799,26 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   )}
 
                   {hasExtracted && !isExtracting && (
-                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800">
-                      กรุณาตรวจสอบความถูกต้องของข้อมูลด้านขวาให้เรียบร้อยก่อนกดบันทึก (ช่องที่เว้นว่างจะคงข้อมูลเดิมของผู้ป่วยไว้)
+                    <div className="space-y-2">
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800">
+                        กรุณาตรวจสอบความถูกต้องของข้อมูลด้านขวาให้เรียบร้อยก่อนกดบันทึก (ช่องที่เว้นว่างจะคงข้อมูลเดิมของผู้ป่วยไว้)
+                      </div>
+                      {extractSource === 'ocr' && rawOcrText && (
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowRawOcr((prev) => !prev)}
+                            className="text-[11px] font-semibold text-slate-600 hover:text-emerald-700"
+                          >
+                            {showRawOcr ? 'ซ่อนข้อความดิบที่เครื่องอ่านได้' : 'ดูข้อความดิบที่เครื่องอ่านได้ (RAW OCR)'}
+                          </button>
+                          {showRawOcr && (
+                            <pre className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap break-words text-[11px] text-slate-700 bg-white p-2 rounded border border-slate-200 font-sans">
+                              {rawOcrText}
+                            </pre>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

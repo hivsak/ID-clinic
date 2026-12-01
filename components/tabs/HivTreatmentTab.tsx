@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { Patient, MedicalEvent, MedicalEventType } from '../../types';
@@ -798,7 +798,12 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
     const [isDiagnosing, setIsDiagnosing] = useState(false);
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [pdfFeedback, setPdfFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+    const [fontReadyTick, setFontReadyTick] = useState(0);
     const pdfPagesContainerRef = useRef<HTMLDivElement>(null);
+    const measurePage1HeaderRef = useRef<HTMLDivElement>(null);
+    const measureNextHeaderRef = useRef<HTMLDivElement>(null);
+    const measureTheadRef = useRef<HTMLTableSectionElement>(null);
+    const measureRowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
     const hasDiagnosis = patient.medicalHistory.some(e => e.type === MedicalEventType.DIAGNOSIS);
 
@@ -931,20 +936,20 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
             }));
     }, [combinedHistory, patient.labInfo]);
 
-    const pdfPages = useMemo(() => {
+    const fallbackPages = useMemo(() => {
         if (chronologicalSummaryRows.length === 0) return [[]];
-        const FIRST_PAGE_BUDGET_PX = 750;
-        const NEXT_PAGE_BUDGET_PX = 840;
+        const FIRST_PAGE_BUDGET_PX = 860;
+        const NEXT_PAGE_BUDGET_PX = 910;
         const pages: Array<typeof chronologicalSummaryRows> = [];
         let currentPage: typeof chronologicalSummaryRows = [];
         let usedPx = 0;
         let budgetPx = FIRST_PAGE_BUDGET_PX;
 
         for (const row of chronologicalSummaryRows) {
-            const titleLines = Math.max(1, Math.ceil((row.title?.length || 1) / 16));
-            const summaryLines = Math.max(1, Math.ceil((row.summary?.length || 1) / 80));
+            const titleLines = Math.max(1, Math.ceil((row.title?.length || 1) / 20));
+            const summaryLines = Math.max(1, Math.ceil((row.summary?.length || 1) / 86));
             const estimatedLines = Math.max(titleLines, summaryLines);
-            const rowHeightPx = 10 + estimatedLines * 15;
+            const rowHeightPx = 9 + estimatedLines * 14.5;
 
             if (currentPage.length > 0 && usedPx + rowHeightPx > budgetPx) {
                 pages.push(currentPage);
@@ -963,6 +968,123 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
 
         return pages;
     }, [chronologicalSummaryRows]);
+
+    const [measuredPagination, setMeasuredPagination] = useState<{
+        pdfPages: Array<typeof chronologicalSummaryRows>;
+        printPages: Array<typeof chronologicalSummaryRows>;
+    } | null>(null);
+
+    useEffect(() => {
+        let active = true;
+        if (document.fonts?.ready) {
+            document.fonts.ready.then(() => {
+                if (active) setFontReadyTick((t) => t + 1);
+            });
+        }
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    useLayoutEffect(() => {
+        if (!hasDiagnosis) return;
+        if (chronologicalSummaryRows.length === 0) {
+            setMeasuredPagination({ pdfPages: [[]], printPages: [[]] });
+            return;
+        }
+
+        const p1HeaderEl = measurePage1HeaderRef.current;
+        const nextHeaderEl = measureNextHeaderRef.current;
+        const theadEl = measureTheadRef.current;
+        if (!p1HeaderEl || !nextHeaderEl || !theadEl) return;
+
+        const p1HeaderH = p1HeaderEl.getBoundingClientRect().height;
+        const nextHeaderH = nextHeaderEl.getBoundingClientRect().height;
+        const theadH = theadEl.getBoundingClientRect().height;
+
+        const rowHeights = chronologicalSummaryRows.map((row) => {
+            const tr = measureRowRefs.current[row.id];
+            return tr ? tr.getBoundingClientRect().height : 24;
+        });
+
+        const paginateByMaxHeight = (maxInnerHeightPx: number) => {
+            const pages: Array<typeof chronologicalSummaryRows> = [];
+            let currentPage: typeof chronologicalSummaryRows = [];
+            let currentHeight = p1HeaderH + theadH;
+
+            chronologicalSummaryRows.forEach((row, idx) => {
+                const rowH = rowHeights[idx];
+                if (currentPage.length > 0 && currentHeight + rowH > maxInnerHeightPx) {
+                    pages.push(currentPage);
+                    currentPage = [row];
+                    currentHeight = nextHeaderH + theadH + rowH;
+                } else {
+                    currentPage.push(row);
+                    currentHeight += rowH;
+                }
+            });
+
+            if (currentPage.length > 0) {
+                pages.push(currentPage);
+            }
+            return pages;
+        };
+
+        // Measurer width is 744px (matches native print 196mm ≈ 741px, slightly narrower than PDF inner 762px).
+        // PDF A4 portrait max height at 794px outer width & 7mm margin: 794 * (283/196) = 1146.4px.
+        // Minus p-4 (32px) and border (2px) = 1112.4px; reserve 16px safety buffer => 1096px.
+        // Native print A4 portrait height at 96dpi (283mm ≈ 1069.6px); reserve 25px buffer => 1044px.
+        const nextPdfPages = paginateByMaxHeight(1096);
+        const nextPrintPages = paginateByMaxHeight(1044);
+
+        setMeasuredPagination((prev) => {
+            const samePages = (
+                a: Array<typeof chronologicalSummaryRows>,
+                b: Array<typeof chronologicalSummaryRows>
+            ) =>
+                a.length === b.length &&
+                a.every(
+                    (p, i) =>
+                        p.length === b[i].length &&
+                        p[0]?.id === b[i][0]?.id &&
+                        p[p.length - 1]?.id === b[i][b[i].length - 1]?.id
+                );
+
+            if (
+                prev &&
+                samePages(prev.pdfPages, nextPdfPages) &&
+                samePages(prev.printPages, nextPrintPages)
+            ) {
+                return prev;
+            }
+            return { pdfPages: nextPdfPages, printPages: nextPrintPages };
+        });
+    }, [
+        hasDiagnosis,
+        chronologicalSummaryRows,
+        fontReadyTick,
+        patient.id,
+        patient.title,
+        patient.firstName,
+        patient.lastName,
+        patient.hn,
+        patient.cid,
+        patient.napId,
+        patient.sex,
+        patient.dob,
+        patient.phone,
+        patient.healthcareScheme,
+        patient.nextAppointmentDate,
+        patient.status,
+        patient.deathDate,
+        patient.referOutDate,
+        patient.underlyingDiseases,
+        patient.medicalHistory,
+        patient.labInfo,
+    ]);
+
+    const pdfPages = measuredPagination?.pdfPages ?? fallbackPages;
+    const printPages = measuredPagination?.printPages ?? fallbackPages;
 
     const handleSaveDiagnosis = (eventData: Omit<MedicalEvent, 'id'>) => {
         onSaveEvent(eventData);
@@ -1063,6 +1185,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
             if (document.fonts?.ready) {
                 await document.fonts.ready;
             }
+            setFontReadyTick((t) => t + 1);
             await new Promise<void>((resolve) =>
                 requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
             );
@@ -1156,175 +1279,192 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
         window.print();
     };
 
-    const renderTimelinePrintPages = (forPdfCapture: boolean) => (
-        <div className={forPdfCapture ? 'space-y-6 bg-white' : 'space-y-0 bg-white'}>
-            {pdfPages.map((pageRows, pageIdx) => (
-                <section
-                    key={`timeline-pdf-page-${pageIdx}`}
-                    data-timeline-pdf-page={forPdfCapture ? 'true' : undefined}
-                    className={`bg-white text-slate-900 break-inside-avoid ${
-                        forPdfCapture
-                            ? 'w-[794px] p-4 border border-slate-200'
-                            : 'w-full break-after-page last:break-after-auto'
-                    }`}
-                >
-                    {/* Document Header */}
-                    <div className="flex items-start justify-between border-b-2 border-slate-800 pb-1.5 mb-2.5">
-                        <div>
-                            <h1 className="text-base font-bold text-slate-900 leading-relaxed">
-                                สรุปประวัติการรักษาผู้ป่วย (HIV Treatment Summary)
-                            </h1>
-                            <p className="text-[11px] text-slate-600 leading-normal">
-                                ID Clinic Manager — คลินิกผู้ป่วยนอก
-                            </p>
-                        </div>
-                        <div className="text-right text-[11px] text-slate-600 leading-snug">
-                            <div>วันที่พิมพ์: {printDateText}</div>
-                            <div className="font-semibold text-slate-800">
-                                หน้า {pageIdx + 1} / {pdfPages.length}
-                            </div>
-                        </div>
+    const renderPrintTopSection = (pageIdx: number, totalPages: number, includeSnapshot: boolean) => (
+        <>
+            {/* Document Header */}
+            <div className="flex items-start justify-between border-b-2 border-slate-800 pb-1.5 mb-2.5">
+                <div>
+                    <h1 className="text-base font-bold text-slate-900 leading-relaxed">
+                        สรุปประวัติการรักษาผู้ป่วย (HIV Treatment Summary)
+                    </h1>
+                    <p className="text-[11px] text-slate-600 leading-normal">
+                        ID Clinic Manager — คลินิกผู้ป่วยนอก
+                    </p>
+                </div>
+                <div className="text-right text-[11px] text-slate-600 leading-snug">
+                    <div>วันที่พิมพ์: {printDateText}</div>
+                    <div className="font-semibold text-slate-800">
+                        หน้า {pageIdx + 1} / {totalPages}
                     </div>
+                </div>
+            </div>
 
-                    {/* Patient Info Header */}
-                    <div className="mb-2.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-[10.5px] text-slate-800 leading-snug">
-                        <div className="grid grid-cols-3 gap-x-4 gap-y-1">
-                            <div className="col-span-2 break-words py-0.5 leading-normal">
-                                <span className="font-semibold text-slate-600">ชื่อ-สกุล: </span>
-                                <span className="font-bold text-slate-950 text-xs leading-relaxed">{patientFullName}</span>
-                            </div>
-                            <div className="py-0.5 leading-normal">
-                                <span className="font-semibold text-slate-600">HN: </span>
-                                <span className="font-bold text-slate-950 tabular-nums">{patient.hn || '-'}</span>
-                            </div>
-                            <div>
-                                <span className="font-semibold text-slate-600">เลขบัตรประชาชน: </span>
-                                <span className="font-semibold text-slate-900 tabular-nums">{patientCidFormatted}</span>
-                            </div>
-                            <div>
-                                <span className="font-semibold text-slate-600">NAP ID: </span>
-                                <span className="font-medium text-slate-900 tabular-nums">{patient.napId || '-'}</span>
-                            </div>
-                            <div>
-                                <span className="font-semibold text-slate-600">เพศ / อายุ: </span>
-                                <span className="font-medium text-slate-900">{patientSexAndAge}</span>
-                            </div>
-                            <div>
-                                <span className="font-semibold text-slate-600">วันเกิด: </span>
-                                <span className="font-medium text-slate-900 tabular-nums">{patientDobFormatted}</span>
-                            </div>
-                            <div>
-                                <span className="font-semibold text-slate-600">เบอร์โทรศัพท์: </span>
-                                <span className="font-medium text-slate-900 tabular-nums">{patientPhoneFormatted}</span>
-                            </div>
-                            <div className="break-words">
-                                <span className="font-semibold text-slate-600">สิทธิการรักษา: </span>
-                                <span className="font-medium text-slate-900">{patient.healthcareScheme || '-'}</span>
-                            </div>
-                            <div className="col-span-3 border-t border-slate-200 pt-1 mt-0.5 flex flex-wrap gap-x-5 gap-y-1">
-                                <span>
-                                    <span className="font-semibold text-slate-600">วันนัดถัดไป / สถานะ: </span>
-                                    <span className="font-medium text-slate-900 tabular-nums">
-                                        {patientNextApptFormatted} ({patientStatus})
-                                    </span>
-                                </span>
-                                {patientUnderlyingText && (
-                                    <span className="break-words">
-                                        <span className="font-semibold text-slate-600">โรคประจำตัว: </span>
-                                        <span className="font-medium text-slate-900">{patientUnderlyingText}</span>
-                                    </span>
-                                )}
-                            </div>
-                        </div>
+            {/* Patient Info Header */}
+            <div className="mb-2.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-[10.5px] text-slate-800 leading-snug">
+                <div className="grid grid-cols-3 gap-x-4 gap-y-1">
+                    <div className="col-span-2 break-words py-0.5 leading-normal">
+                        <span className="font-semibold text-slate-600">ชื่อ-สกุล: </span>
+                        <span className="font-bold text-slate-950 text-xs leading-relaxed">{patientFullName}</span>
                     </div>
+                    <div className="py-0.5 leading-normal">
+                        <span className="font-semibold text-slate-600">HN: </span>
+                        <span className="font-bold text-slate-950 tabular-nums">{patient.hn || '-'}</span>
+                    </div>
+                    <div>
+                        <span className="font-semibold text-slate-600">เลขบัตรประชาชน: </span>
+                        <span className="font-semibold text-slate-900 tabular-nums">{patientCidFormatted}</span>
+                    </div>
+                    <div>
+                        <span className="font-semibold text-slate-600">NAP ID: </span>
+                        <span className="font-medium text-slate-900 tabular-nums">{patient.napId || '-'}</span>
+                    </div>
+                    <div>
+                        <span className="font-semibold text-slate-600">เพศ / อายุ: </span>
+                        <span className="font-medium text-slate-900">{patientSexAndAge}</span>
+                    </div>
+                    <div>
+                        <span className="font-semibold text-slate-600">วันเกิด: </span>
+                        <span className="font-medium text-slate-900 tabular-nums">{patientDobFormatted}</span>
+                    </div>
+                    <div>
+                        <span className="font-semibold text-slate-600">เบอร์โทรศัพท์: </span>
+                        <span className="font-medium text-slate-900 tabular-nums">{patientPhoneFormatted}</span>
+                    </div>
+                    <div className="break-words">
+                        <span className="font-semibold text-slate-600">สิทธิการรักษา: </span>
+                        <span className="font-medium text-slate-900">{patient.healthcareScheme || '-'}</span>
+                    </div>
+                    <div className="col-span-3 border-t border-slate-200 pt-1 mt-0.5 flex flex-wrap gap-x-5 gap-y-1">
+                        <span>
+                            <span className="font-semibold text-slate-600">วันนัดถัดไป / สถานะ: </span>
+                            <span className="font-medium text-slate-900 tabular-nums">
+                                {patientNextApptFormatted} ({patientStatus})
+                            </span>
+                        </span>
+                        {patientUnderlyingText && (
+                            <span className="break-words">
+                                <span className="font-semibold text-slate-600">โรคประจำตัว: </span>
+                                <span className="font-medium text-slate-900">{patientUnderlyingText}</span>
+                            </span>
+                        )}
+                    </div>
+                </div>
+            </div>
 
-                    {/* Clinical Snapshot on Page 1 */}
-                    {pageIdx === 0 && (
-                        <div className="mb-2.5 rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-1.5 text-[10.5px] text-slate-800 leading-snug grid grid-cols-3 gap-x-4 gap-y-1">
-                            <div>
-                                <span className="font-semibold text-slate-600">ทราบผลตรวจครั้งแรก: </span>
-                                <span className="font-bold text-slate-900 tabular-nums">{firstDiagnosisDate}</span>
-                            </div>
-                            <div>
-                                <span className="font-semibold text-slate-600">เริ่มยา ARV ครั้งแรก: </span>
-                                <span className="font-bold text-slate-900 tabular-nums">{firstArvDate}</span>
-                            </div>
-                            <div className="break-words">
-                                <span className="font-semibold text-slate-600">สูตรยา ARV ปัจจุบัน: </span>
-                                <span className="font-bold text-emerald-800">{currentArv}</span>
-                            </div>
-                            <div>
-                                <span className="font-semibold text-slate-600">Last CD4: </span>
-                                <span className="font-bold text-slate-900 tabular-nums">
-                                    {lastCd4
-                                        ? `${lastCd4.value}${lastCd4.percent ? ` (${lastCd4.percent}%)` : ''} [${formatThaiDateBE(lastCd4.date)}]`
-                                        : '-'}
-                                </span>
-                            </div>
-                            <div>
-                                <span className="font-semibold text-slate-600">Last HIV VL: </span>
-                                <span className="font-bold text-slate-900 tabular-nums">
-                                    {lastHivVl
-                                        ? `${lastHivVl.value} [${formatThaiDateBE(lastHivVl.date)}]`
-                                        : '-'}
-                                </span>
-                            </div>
-                            <div className="break-words">
-                                <span className="font-semibold text-slate-600">TPT: </span>
-                                <span className="font-bold text-slate-900">{tptSummaryText}</span>
-                            </div>
-                        </div>
-                    )}
+            {/* Clinical Snapshot on Page 1 */}
+            {includeSnapshot && (
+                <div className="mb-2.5 rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-1.5 text-[10.5px] text-slate-800 leading-snug grid grid-cols-3 gap-x-4 gap-y-1">
+                    <div>
+                        <span className="font-semibold text-slate-600">ทราบผลตรวจครั้งแรก: </span>
+                        <span className="font-bold text-slate-900 tabular-nums">{firstDiagnosisDate}</span>
+                    </div>
+                    <div>
+                        <span className="font-semibold text-slate-600">เริ่มยา ARV ครั้งแรก: </span>
+                        <span className="font-bold text-slate-900 tabular-nums">{firstArvDate}</span>
+                    </div>
+                    <div className="break-words">
+                        <span className="font-semibold text-slate-600">สูตรยา ARV ปัจจุบัน: </span>
+                        <span className="font-bold text-emerald-800">{currentArv}</span>
+                    </div>
+                    <div>
+                        <span className="font-semibold text-slate-600">Last CD4: </span>
+                        <span className="font-bold text-slate-900 tabular-nums">
+                            {lastCd4
+                                ? `${lastCd4.value}${lastCd4.percent ? ` (${lastCd4.percent}%)` : ''} [${formatThaiDateBE(lastCd4.date)}]`
+                                : '-'}
+                        </span>
+                    </div>
+                    <div>
+                        <span className="font-semibold text-slate-600">Last HIV VL: </span>
+                        <span className="font-bold text-slate-900 tabular-nums">
+                            {lastHivVl
+                                ? `${lastHivVl.value} [${formatThaiDateBE(lastHivVl.date)}]`
+                                : '-'}
+                        </span>
+                    </div>
+                    <div className="break-words">
+                        <span className="font-semibold text-slate-600">TPT: </span>
+                        <span className="font-bold text-slate-900">{tptSummaryText}</span>
+                    </div>
+                </div>
+            )}
+        </>
+    );
 
-                    {/* Line-by-line Chronological Summary Table */}
-                    <table className="w-full border-collapse text-[10.5px]">
-                        <thead>
-                            <tr className="bg-slate-200 text-slate-900">
-                                <th className="w-[82px] border border-slate-300 px-1.5 py-1 text-left font-bold">
-                                    วันที่
-                                </th>
-                                <th className="w-[108px] border border-slate-300 px-1.5 py-1 text-left font-bold">
-                                    รายการ
-                                </th>
-                                <th className="border border-slate-300 px-2 py-1 text-left font-bold">
-                                    ผลตรวจ / รายละเอียดการรักษา
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {pageRows.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={3}
-                                        className="border border-slate-300 px-3 py-6 text-center text-slate-500"
-                                    >
-                                        ยังไม่มีประวัติการรักษา
-                                    </td>
-                                </tr>
-                            ) : (
-                                pageRows.map((row, rowIdx) => (
-                                    <tr
-                                        key={`pdf-row-${pageIdx}-${row.id}`}
-                                        className={rowIdx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}
-                                    >
-                                        <td className="border border-slate-300 px-1.5 py-1 font-semibold text-slate-900 tabular-nums whitespace-nowrap align-top leading-snug">
-                                            {row.dateText}
-                                        </td>
-                                        <td className="border border-slate-300 px-1.5 py-1 font-semibold text-slate-800 leading-snug align-top break-words">
-                                            {row.title}
-                                        </td>
-                                        <td className="border border-slate-300 px-2 py-1 text-slate-800 leading-snug align-top break-words">
-                                            {row.summary}
+    const renderSummaryTableHeadRow = () => (
+        <tr className="bg-slate-200 text-slate-900">
+            <th className="w-[80px] border border-slate-300 px-1.5 py-1 text-left font-bold">
+                วันที่
+            </th>
+            <th className="w-[106px] border border-slate-300 px-1.5 py-1 text-left font-bold">
+                รายการ
+            </th>
+            <th className="border border-slate-300 px-2 py-1 text-left font-bold">
+                ผลตรวจ / รายละเอียดการรักษา
+            </th>
+        </tr>
+    );
+
+    const renderSummaryTableRowCells = (row: (typeof chronologicalSummaryRows)[number]) => (
+        <>
+            <td className="border border-slate-300 px-1.5 py-1 font-semibold text-slate-900 tabular-nums whitespace-nowrap align-top leading-snug">
+                {row.dateText}
+            </td>
+            <td className="border border-slate-300 px-1.5 py-1 font-semibold text-slate-800 leading-snug align-top break-words">
+                {row.title}
+            </td>
+            <td className="border border-slate-300 px-2 py-1 text-slate-800 leading-snug align-top break-words">
+                {row.summary}
+            </td>
+        </>
+    );
+
+    const renderTimelinePrintPages = (forPdfCapture: boolean) => {
+        const pagesToRender = forPdfCapture ? pdfPages : printPages;
+        return (
+            <div className={forPdfCapture ? 'space-y-6 bg-white' : 'space-y-0 bg-white'}>
+                {pagesToRender.map((pageRows, pageIdx) => (
+                    <section
+                        key={`timeline-pdf-page-${pageIdx}`}
+                        data-timeline-pdf-page={forPdfCapture ? 'true' : undefined}
+                        className={`bg-white text-slate-900 break-inside-avoid ${
+                            forPdfCapture
+                                ? 'w-[794px] p-4 border border-slate-200'
+                                : 'w-full break-after-page last:break-after-auto'
+                        }`}
+                    >
+                        {renderPrintTopSection(pageIdx, pagesToRender.length, pageIdx === 0)}
+
+                        {/* Line-by-line Chronological Summary Table */}
+                        <table className="w-full border-collapse text-[10.5px]">
+                            <thead>{renderSummaryTableHeadRow()}</thead>
+                            <tbody>
+                                {pageRows.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={3}
+                                            className="border border-slate-300 px-3 py-6 text-center text-slate-500"
+                                        >
+                                            ยังไม่มีประวัติการรักษา
                                         </td>
                                     </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </section>
-            ))}
-        </div>
-    );
+                                ) : (
+                                    pageRows.map((row, rowIdx) => (
+                                        <tr
+                                            key={`pdf-row-${pageIdx}-${row.id}`}
+                                            className={rowIdx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}
+                                        >
+                                            {renderSummaryTableRowCells(row)}
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </section>
+                ))}
+            </div>
+        );
+    };
 
     return (
         <div>
@@ -1525,6 +1665,35 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                 onClose={() => setEditingEvent(null)}
                 onSave={handleSaveModal}
             />
+            </div>
+
+            {/* Invisible Off-screen Measurer for Automatic Row-Height Pagination */}
+            <div
+                className="fixed -left-[12000px] top-0 w-[744px] invisible pointer-events-none bg-white print:hidden"
+                aria-hidden="true"
+            >
+                <div ref={measurePage1HeaderRef} className="flow-root">
+                    {renderPrintTopSection(0, 1, true)}
+                </div>
+                <div ref={measureNextHeaderRef} className="flow-root">
+                    {renderPrintTopSection(1, 2, false)}
+                </div>
+                <table className="w-full border-collapse text-[10.5px]">
+                    <thead ref={measureTheadRef}>{renderSummaryTableHeadRow()}</thead>
+                    <tbody>
+                        {chronologicalSummaryRows.map((row, rowIdx) => (
+                            <tr
+                                key={`measure-row-${row.id}`}
+                                ref={(el) => {
+                                    measureRowRefs.current[row.id] = el;
+                                }}
+                                className={rowIdx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}
+                            >
+                                {renderSummaryTableRowCells(row)}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
             </div>
 
             {/* Native Browser Print View (hidden on screen) */}

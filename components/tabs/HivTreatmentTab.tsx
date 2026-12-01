@@ -116,9 +116,107 @@ const ArvRegimenSelector: React.FC<ArvRegimenSelectorProps> = ({ value, onChange
 
 // --- End ARV Helpers ---
 
+const hasLabValue = (val: unknown): boolean =>
+    val !== undefined && val !== null && String(val).trim() !== '';
+
 const getFirstEventDate = (history: MedicalEvent[], type: MedicalEventType): string => {
-    const event = history.find(e => e.type === type);
-    return event ? formatThaiDateBE(event.date) : '-';
+    const events = history
+        .filter(e => e.type === type && e.date)
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    return events.length > 0 ? formatThaiDateBE(events[0].date) : '-';
+};
+
+interface LatestLabMetric {
+    value: string;
+    percent?: string;
+    date: string;
+}
+
+const getLatestLabMetric = (patient: Patient, metric: 'cd4' | 'hivVl'): LatestLabMetric | null => {
+    const candidates: Array<{ value: string; percent?: string; date: string; iso: string; priority: number }> = [];
+
+    const pushCandidate = (rawDate: string | undefined, rawVal: unknown, rawPct: unknown, priority: number) => {
+        if (!rawDate || !hasLabValue(rawVal)) return;
+        const iso = toLocalISOString(rawDate) || rawDate;
+        candidates.push({
+            value: String(rawVal).trim(),
+            percent: hasLabValue(rawPct) ? String(rawPct).trim() : undefined,
+            date: rawDate,
+            iso,
+            priority,
+        });
+    };
+
+    patient.medicalHistory?.forEach((e) => {
+        if (e.type === MedicalEventType.LAB_RESULT) {
+            if (metric === 'cd4') {
+                pushCandidate(e.date, e.details?.CD4, e.details?.['CD4 %'], 2);
+            } else {
+                pushCandidate(e.date, e.details?.['Viral load'], undefined, 2);
+            }
+        } else if (e.type === MedicalEventType.DIAGNOSIS && metric === 'cd4') {
+            pushCandidate(e.date, e.details?.['Initial CD4 count'], e.details?.['Initial CD4 %'], 1);
+        }
+    });
+
+    patient.labInfo?.records?.forEach((r) => {
+        if (metric === 'cd4') {
+            pushCandidate(r.date, r.cd4, r.cd4Percent, 2);
+        } else {
+            pushCandidate(r.date, r.hivVl, undefined, 2);
+        }
+    });
+
+    if (candidates.length === 0) return null;
+
+    candidates.sort((a, b) => {
+        const cmp = b.iso.localeCompare(a.iso);
+        if (cmp !== 0) return cmp;
+        return b.priority - a.priority;
+    });
+
+    return {
+        value: candidates[0].value,
+        percent: candidates[0].percent,
+        date: candidates[0].date,
+    };
+};
+
+const getLabMetricColorClass = (metric: 'cd4' | 'hivVl', rawVal: string): string => {
+    const cleaned = rawVal.trim().replace(/,/g, '');
+    if (!cleaned) return 'text-gray-400';
+    if (metric === 'hivVl' && /^(not\s*detected|undetected|nd|negative|nr)$/i.test(cleaned)) {
+        return 'text-green-600';
+    }
+    const compMatch = cleaned.match(/^([<>])\s*=?\s*(-?\d+(?:\.\d+)?)/);
+    if (compMatch) {
+        const comp = compMatch[1];
+        const num = parseFloat(compMatch[2]);
+        if (!Number.isNaN(num)) {
+            if (metric === 'cd4') {
+                if (comp === '>' && num >= 200) return 'text-green-600';
+                if (comp === '<' && num <= 200) return 'text-rose-600';
+            } else {
+                if (comp === '<' && num <= 50) return 'text-green-600';
+                if (comp === '>' && num >= 50) return 'text-rose-600';
+            }
+        }
+        return 'text-slate-800';
+    }
+    const numMatch = cleaned.match(/^(-?\d+(?:\.\d+)?)/);
+    if (numMatch) {
+        const num = parseFloat(numMatch[1]);
+        if (!Number.isNaN(num)) {
+            if (metric === 'cd4') {
+                if (num > 200) return 'text-green-600';
+                if (num < 200) return 'text-rose-600';
+            } else {
+                if (num < 50) return 'text-green-600';
+                if (num > 50) return 'text-rose-600';
+            }
+        }
+    }
+    return 'text-slate-800';
 };
 
 const getCurrentArv = (history: MedicalEvent[]): string => {
@@ -129,14 +227,7 @@ const getCurrentArv = (history: MedicalEvent[]): string => {
         return arvEvents[0].details['เป็น'] || arvEvents[0].details['สูตรยา'] || 'N/A';
     }
     return '-';
-}
-
-const InfoCard: React.FC<{ title: string; value: string }> = ({ title, value }) => (
-    <div className="bg-white p-6 rounded-lg shadow-sm">
-        <p className="text-sm text-gray-500">{title}</p>
-        <p className="text-2xl font-bold text-green-600 mt-2">{value}</p>
-    </div>
-);
+};
 
 const getIconInfo = (type: MedicalEventType) => {
     switch (type) {
@@ -832,19 +923,92 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
     }
 
 
+    const firstDiagnosisDate = getFirstEventDate(patient.medicalHistory, MedicalEventType.DIAGNOSIS);
+    const firstArvDate = getFirstEventDate(patient.medicalHistory, MedicalEventType.ART_START);
+    const lastCd4 = getLatestLabMetric(patient, 'cd4');
+    const lastHivVl = getLatestLabMetric(patient, 'hivVl');
+    const currentArv = getCurrentArv(patient.medicalHistory);
+
     return (
         <div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <InfoCard title="วันที่ทราบผลตรวจครั้งแรก" value={getFirstEventDate(patient.medicalHistory, MedicalEventType.DIAGNOSIS)} />
-                <InfoCard title="วันที่ได้รับยา ARV ครั้งแรก" value={getFirstEventDate(patient.medicalHistory, MedicalEventType.ART_START)} />
-                <InfoCard title="สูตรยา ARV ปัจจุบัน" value={getCurrentArv(patient.medicalHistory)} />
-                <div className="bg-white p-6 rounded-lg shadow-sm">
-                    <p className="text-sm text-gray-500">TPT</p>
-                    <p className="text-2xl font-bold text-green-600 mt-2 truncate" title={latestTptEvent ? `${latestTptEvent.details['สูตร TPT']} (${formatThaiDateBE(latestTptEvent.date)})` : '-'}>
-                        {latestTptEvent
-                            ? <span className="whitespace-nowrap">{latestTptEvent.details['สูตร TPT']} ({formatThaiDateBE(latestTptEvent.date)})</span>
-                            : '-'}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                {/* 1. Combined First Diagnosis Date & First ARV Date */}
+                <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
+                    <div className="space-y-2.5">
+                        <div>
+                            <p className="text-xs text-gray-500">วันที่ทราบผลตรวจครั้งแรก</p>
+                            <p className="text-base font-bold text-green-600 mt-0.5">{firstDiagnosisDate}</p>
+                        </div>
+                        <div className="pt-2 border-t border-gray-100">
+                            <p className="text-xs text-gray-500">วันที่ได้รับยา ARV ครั้งแรก</p>
+                            <p className="text-base font-bold text-green-600 mt-0.5">{firstArvDate}</p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* 2. Last CD4 */}
+                <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
+                    <div>
+                        <p className="text-sm text-gray-500">Last CD4</p>
+                        <p className={`text-2xl font-bold mt-2 ${lastCd4 ? getLabMetricColorClass('cd4', lastCd4.value) : 'text-gray-400'}`}>
+                            {lastCd4 ? (
+                                <>
+                                    {lastCd4.value}
+                                    {lastCd4.percent ? (
+                                        <span className="text-sm font-semibold text-gray-500 ml-1.5">
+                                            ({lastCd4.percent}%)
+                                        </span>
+                                    ) : null}
+                                </>
+                            ) : (
+                                '-'
+                            )}
+                        </p>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2">
+                        {lastCd4 ? `วันที่ ${formatThaiDateBE(lastCd4.date)}` : 'ยังไม่มีผลตรวจ'}
                     </p>
+                </div>
+
+                {/* 3. Last HIV VL */}
+                <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
+                    <div>
+                        <p className="text-sm text-gray-500">Last HIV VL</p>
+                        <p
+                            className={`text-2xl font-bold mt-2 truncate ${lastHivVl ? getLabMetricColorClass('hivVl', lastHivVl.value) : 'text-gray-400'}`}
+                            title={lastHivVl?.value || '-'}
+                        >
+                            {lastHivVl ? lastHivVl.value : '-'}
+                        </p>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2">
+                        {lastHivVl ? `วันที่ ${formatThaiDateBE(lastHivVl.date)}` : 'ยังไม่มีผลตรวจ'}
+                    </p>
+                </div>
+
+                {/* 4. Current ARV */}
+                <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
+                    <div>
+                        <p className="text-sm text-gray-500">สูตรยา ARV ปัจจุบัน</p>
+                        <p className="text-xl font-bold text-green-600 mt-2 break-words" title={currentArv}>
+                            {currentArv}
+                        </p>
+                    </div>
+                </div>
+
+                {/* 5. TPT */}
+                <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
+                    <div>
+                        <p className="text-sm text-gray-500">TPT</p>
+                        <p
+                            className="text-xl font-bold text-green-600 mt-2 truncate"
+                            title={latestTptEvent ? `${latestTptEvent.details['สูตร TPT']} (${formatThaiDateBE(latestTptEvent.date)})` : '-'}
+                        >
+                            {latestTptEvent
+                                ? <span className="whitespace-nowrap">{latestTptEvent.details['สูตร TPT']} ({formatThaiDateBE(latestTptEvent.date)})</span>
+                                : '-'}
+                        </p>
+                    </div>
                 </div>
             </div>
 

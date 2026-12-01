@@ -933,15 +933,34 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
 
     const pdfPages = useMemo(() => {
         if (chronologicalSummaryRows.length === 0) return [[]];
-        const FIRST_PAGE_ROWS = 20;
-        const NEXT_PAGE_ROWS = 28;
+        const FIRST_PAGE_BUDGET_PX = 750;
+        const NEXT_PAGE_BUDGET_PX = 840;
         const pages: Array<typeof chronologicalSummaryRows> = [];
-        pages.push(chronologicalSummaryRows.slice(0, FIRST_PAGE_ROWS));
-        let idx = FIRST_PAGE_ROWS;
-        while (idx < chronologicalSummaryRows.length) {
-            pages.push(chronologicalSummaryRows.slice(idx, idx + NEXT_PAGE_ROWS));
-            idx += NEXT_PAGE_ROWS;
+        let currentPage: typeof chronologicalSummaryRows = [];
+        let usedPx = 0;
+        let budgetPx = FIRST_PAGE_BUDGET_PX;
+
+        for (const row of chronologicalSummaryRows) {
+            const titleLines = Math.max(1, Math.ceil((row.title?.length || 1) / 16));
+            const summaryLines = Math.max(1, Math.ceil((row.summary?.length || 1) / 80));
+            const estimatedLines = Math.max(titleLines, summaryLines);
+            const rowHeightPx = 10 + estimatedLines * 15;
+
+            if (currentPage.length > 0 && usedPx + rowHeightPx > budgetPx) {
+                pages.push(currentPage);
+                currentPage = [row];
+                usedPx = rowHeightPx;
+                budgetPx = NEXT_PAGE_BUDGET_PX;
+            } else {
+                currentPage.push(row);
+                usedPx += rowHeightPx;
+            }
         }
+
+        if (currentPage.length > 0) {
+            pages.push(currentPage);
+        }
+
         return pages;
     }, [chronologicalSummaryRows]);
 
@@ -1068,7 +1087,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
 
             const pageWidthMm = 210;
             const pageHeightMm = 297;
-            const marginMm = 10;
+            const marginMm = 7;
             const maxRenderWidthMm = pageWidthMm - marginMm * 2;
             const maxRenderHeightMm = pageHeightMm - marginMm * 2;
 
@@ -1145,12 +1164,12 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                     data-timeline-pdf-page={forPdfCapture ? 'true' : undefined}
                     className={`bg-white text-slate-900 break-inside-avoid ${
                         forPdfCapture
-                            ? 'w-[794px] p-6 border border-slate-200'
+                            ? 'w-[794px] p-4 border border-slate-200'
                             : 'w-full break-after-page last:break-after-auto'
                     }`}
                 >
                     {/* Document Header */}
-                    <div className="flex items-start justify-between border-b-2 border-slate-800 pb-2 mb-3">
+                    <div className="flex items-start justify-between border-b-2 border-slate-800 pb-1.5 mb-2.5">
                         <div>
                             <h1 className="text-base font-bold text-slate-900 leading-relaxed">
                                 สรุปประวัติการรักษาผู้ป่วย (HIV Treatment Summary)
@@ -1168,13 +1187,13 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                     </div>
 
                     {/* Patient Info Header */}
-                    <div className="mb-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-[11px] text-slate-800 leading-relaxed">
-                        <div className="grid grid-cols-3 gap-x-4 gap-y-1.5">
-                            <div className="col-span-2 break-words py-0.5">
+                    <div className="mb-2.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-[10.5px] text-slate-800 leading-snug">
+                        <div className="grid grid-cols-3 gap-x-4 gap-y-1">
+                            <div className="col-span-2 break-words py-0.5 leading-normal">
                                 <span className="font-semibold text-slate-600">ชื่อ-สกุล: </span>
                                 <span className="font-bold text-slate-950 text-xs leading-relaxed">{patientFullName}</span>
                             </div>
-                            <div className="py-0.5">
+                            <div className="py-0.5 leading-normal">
                                 <span className="font-semibold text-slate-600">HN: </span>
                                 <span className="font-bold text-slate-950 tabular-nums">{patient.hn || '-'}</span>
                             </div>
@@ -1202,7 +1221,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                                 <span className="font-semibold text-slate-600">สิทธิการรักษา: </span>
                                 <span className="font-medium text-slate-900">{patient.healthcareScheme || '-'}</span>
                             </div>
-                            <div className="col-span-3 border-t border-slate-200 pt-1.5 mt-0.5 flex flex-wrap gap-x-5 gap-y-1">
+                            <div className="col-span-3 border-t border-slate-200 pt-1 mt-0.5 flex flex-wrap gap-x-5 gap-y-1">
                                 <span>
                                     <span className="font-semibold text-slate-600">วันนัดถัดไป / สถานะ: </span>
                                     <span className="font-medium text-slate-900 tabular-nums">
@@ -1221,7 +1240,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
 
                     {/* Clinical Snapshot on Page 1 */}
                     {pageIdx === 0 && (
-                        <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-[11px] text-slate-800 leading-relaxed grid grid-cols-3 gap-x-4 gap-y-1">
+                        <div className="mb-2.5 rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-1.5 text-[10.5px] text-slate-800 leading-snug grid grid-cols-3 gap-x-4 gap-y-1">
                             <div>
                                 <span className="font-semibold text-slate-600">ทราบผลตรวจครั้งแรก: </span>
                                 <span className="font-bold text-slate-900 tabular-nums">{firstDiagnosisDate}</span>
@@ -1258,16 +1277,16 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                     )}
 
                     {/* Line-by-line Chronological Summary Table */}
-                    <table className="w-full border-collapse text-[11px]">
+                    <table className="w-full border-collapse text-[10.5px]">
                         <thead>
                             <tr className="bg-slate-200 text-slate-900">
-                                <th className="w-[92px] border border-slate-300 px-2 py-1.5 text-left font-bold">
+                                <th className="w-[82px] border border-slate-300 px-1.5 py-1 text-left font-bold">
                                     วันที่
                                 </th>
-                                <th className="w-[155px] border border-slate-300 px-2 py-1.5 text-left font-bold">
+                                <th className="w-[108px] border border-slate-300 px-1.5 py-1 text-left font-bold">
                                     รายการ
                                 </th>
-                                <th className="border border-slate-300 px-2 py-1.5 text-left font-bold">
+                                <th className="border border-slate-300 px-2 py-1 text-left font-bold">
                                     ผลตรวจ / รายละเอียดการรักษา
                                 </th>
                             </tr>
@@ -1288,13 +1307,13 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                                         key={`pdf-row-${pageIdx}-${row.id}`}
                                         className={rowIdx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}
                                     >
-                                        <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-900 tabular-nums whitespace-nowrap align-top">
+                                        <td className="border border-slate-300 px-1.5 py-1 font-semibold text-slate-900 tabular-nums whitespace-nowrap align-top leading-snug">
                                             {row.dateText}
                                         </td>
-                                        <td className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-800 leading-relaxed align-top">
+                                        <td className="border border-slate-300 px-1.5 py-1 font-semibold text-slate-800 leading-snug align-top break-words">
                                             {row.title}
                                         </td>
-                                        <td className="border border-slate-300 px-2 py-1.5 text-slate-800 leading-relaxed align-top break-words">
+                                        <td className="border border-slate-300 px-2 py-1 text-slate-800 leading-snug align-top break-words">
                                             {row.summary}
                                         </td>
                                     </tr>

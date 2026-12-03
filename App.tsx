@@ -13,6 +13,7 @@ import { BellIcon } from './components/icons';
 import { SquareGridLoader } from './components/SquareGridLoader';
 import { getPatients, createPatient, updatePatient, getPatientById, deletePatient } from './services/patientService';
 import { login } from './services/authService';
+import { syncLoadingAnimationPreference } from './services/loadingPreference';
 
 type View = 'dashboard' | 'list' | 'detail' | 'form' | 'reports' | 'settings';
 
@@ -85,6 +86,7 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    void syncLoadingAnimationPreference();
     // Check for existing session
     const storedLogin = localStorage.getItem('idClinic_isLoggedIn');
     if (storedLogin === 'true') {
@@ -134,6 +136,7 @@ const App: React.FC = () => {
       if (user) {
           setIsLoggedIn(true);
           localStorage.setItem('idClinic_isLoggedIn', 'true');
+          void syncLoadingAnimationPreference();
           fetchPatients();
           setView('dashboard');
       } else {

@@ -1,11 +1,14 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { getPatients } from '../services/patientService';
 import { DownloadIcon, SettingsIcon } from './icons';
 import { SquareGridLoader } from './SquareGridLoader';
 import {
     LOADING_ANIMATION_OPTIONS,
+    LoadingAnimationOption,
+    saveLoadingAnimationPreference,
+    syncLoadingAnimationPreference,
     useLoadingAnimationPreference,
 } from '../services/loadingPreference';
 import { calculateAge, determineHbvStatus, determineHcvStatus } from './utils';
@@ -16,10 +19,43 @@ type SettingsTab = 'EXPORT' | 'PROGRAM';
 
 export const Settings: React.FC = () => {
     const [activeTab, setActiveTab] = useState<SettingsTab>('EXPORT');
-    const [loadingAnimation, setLoadingAnimation] = useLoadingAnimationPreference();
+    const [loadingAnimation] = useLoadingAnimationPreference();
+    const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+    const [pendingOption, setPendingOption] = useState<LoadingAnimationOption | null>(null);
+    const [isConfirmingSave, setIsConfirmingSave] = useState(false);
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [loadingType, setLoadingType] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (activeTab === 'PROGRAM') {
+            void syncLoadingAnimationPreference();
+        }
+    }, [activeTab]);
+
+    useEffect(() => {
+        if (!pendingOption) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !isConfirmingSave) {
+                setPendingOption(null);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [pendingOption, isConfirmingSave]);
+
+    const handleConfirmLoadingAnimation = async () => {
+        if (!pendingOption || isConfirmingSave) return;
+        setIsConfirmingSave(true);
+        setSaveStatus('saving');
+        try {
+            const ok = await saveLoadingAnimationPreference(pendingOption.id);
+            setSaveStatus(ok ? 'saved' : 'error');
+            setPendingOption(null);
+        } finally {
+            setIsConfirmingSave(false);
+        }
+    };
 
     const handleExport = async (type: string = 'ALL') => {
         setLoadingType(type);
@@ -400,8 +436,23 @@ export const Settings: React.FC = () => {
                                 ตั้งค่า Loading Animation
                             </h2>
                             <p className="text-sm text-gray-500 mt-1">
-                                เลือกรูปแบบแอนิเมชันขณะโหลดข้อมูลภายในโปรแกรม ตัวอย่างด้านล่างแสดงรูปแบบจริงเมื่อใช้งาน
+                                เลือกรูปแบบแอนิเมชันขณะโหลดข้อมูลภายในโปรแกรม บันทึกลงฐานข้อมูลอัตโนมัติเพื่อจดจำค่าเมื่อย้ายเครื่อง
                             </p>
+                            {saveStatus === 'saving' && (
+                                <p className="text-xs text-emerald-600 mt-1.5 font-medium">
+                                    กำลังบันทึกการตั้งค่าลงฐานข้อมูล...
+                                </p>
+                            )}
+                            {saveStatus === 'saved' && (
+                                <p className="text-xs text-emerald-700 mt-1.5 font-medium">
+                                    บันทึกการตั้งค่าเรียบร้อยแล้ว (ซิงค์ค่าเมื่อเปิดจากเครื่องอื่น)
+                                </p>
+                            )}
+                            {saveStatus === 'error' && (
+                                <p className="text-xs text-amber-600 mt-1.5 font-medium">
+                                    บันทึกเฉพาะเครื่องนี้ชั่วคราว (ไม่สามารถเชื่อมต่อฐานข้อมูลเพื่อซิงค์ได้)
+                                </p>
+                            )}
                         </div>
                         <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 shrink-0">
                             <SquareGridLoader size="sm" variant={loadingAnimation} className="text-emerald-600" />
@@ -421,7 +472,7 @@ export const Settings: React.FC = () => {
                                 <button
                                     key={option.id}
                                     type="button"
-                                    onClick={() => setLoadingAnimation(option.id)}
+                                    onClick={() => setPendingOption(option)}
                                     aria-pressed={isSelected}
                                     className={`relative flex flex-col items-center justify-between p-4 rounded-xl border text-center transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
                                         isSelected
@@ -453,6 +504,70 @@ export const Settings: React.FC = () => {
                                 </button>
                             );
                         })}
+                    </div>
+                </div>
+            )}
+
+            {pendingOption && (
+                <div
+                    className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex justify-center items-center p-4"
+                    onClick={() => {
+                        if (!isConfirmingSave) setPendingOption(null);
+                    }}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="loading-confirm-title"
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-xl border border-gray-100 max-w-sm w-full p-6 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="mx-auto w-20 h-20 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mb-4">
+                            <SquareGridLoader
+                                size="lg"
+                                variant={pendingOption.id}
+                                className="text-emerald-600"
+                                label={pendingOption.name}
+                            />
+                        </div>
+                        <h3 id="loading-confirm-title" className="text-lg font-bold text-gray-800">
+                            ยืนยันการเปลี่ยน Loading Animation
+                        </h3>
+                        <p className="text-sm font-semibold text-emerald-700 mt-1.5">
+                            {pendingOption.name}
+                        </p>
+                        <p className="text-xs sm:text-sm text-gray-500 mt-2 leading-relaxed">
+                            ต้องการเปลี่ยนแอนิเมชันการโหลดของโปรแกรมเป็นรูปแบบนี้ใช่หรือไม่? (ระบบจะบันทึกและซิงค์ค่าไปยังทุกเครื่อง)
+                        </p>
+                        <div className="flex gap-3 mt-6">
+                            <button
+                                type="button"
+                                disabled={isConfirmingSave}
+                                onClick={() => setPendingOption(null)}
+                                className="flex-1 px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors disabled:opacity-50"
+                            >
+                                ยกเลิก
+                            </button>
+                            <button
+                                type="button"
+                                disabled={isConfirmingSave}
+                                onClick={() => void handleConfirmLoadingAnimation()}
+                                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition-colors disabled:opacity-70"
+                            >
+                                {isConfirmingSave ? (
+                                    <>
+                                        <SquareGridLoader
+                                            size="xs"
+                                            variant={pendingOption.id}
+                                            className="text-white"
+                                        />
+                                        <span>กำลังบันทึก...</span>
+                                    </>
+                                ) : (
+                                    'ยืนยัน'
+                                )}
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

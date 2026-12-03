@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isDbConfigured, pool } from './db';
 
 export type LoadingAnimationType =
   | 'three-dots'
@@ -41,10 +42,43 @@ export const LOADING_ANIMATION_OPTIONS: LoadingAnimationOption[] = [
 ];
 
 const STORAGE_KEY = 'idClinic_loadingAnimation';
+const DB_SETTING_KEY = 'loading_animation';
 const CHANGE_EVENT = 'idClinic:loading-animation-change';
 const DEFAULT_LOADING_ANIMATION: LoadingAnimationType = 'square-grid';
 
 const VALID_IDS = new Set<string>(LOADING_ANIMATION_OPTIONS.map((o) => o.id));
+
+let localMutationVersion = 0;
+let ensureTablePromise: Promise<void> | null = null;
+
+const ensureAppSettingsTable = async (): Promise<void> => {
+  if (!isDbConfigured) return;
+  if (!ensureTablePromise) {
+    ensureTablePromise = pool
+      .query(`
+        CREATE TABLE IF NOT EXISTS public.app_settings (
+          setting_key VARCHAR(100) PRIMARY KEY,
+          setting_value TEXT NOT NULL,
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+      `)
+      .then(() => undefined)
+      .catch((err) => {
+        ensureTablePromise = null;
+        throw err;
+      });
+  }
+  return ensureTablePromise;
+};
+
+const writeLocalCache = (type: LoadingAnimationType): void => {
+  try {
+    localStorage.setItem(STORAGE_KEY, type);
+  } catch {
+    // Ignore storage access failures
+  }
+  window.dispatchEvent(new CustomEvent<LoadingAnimationType>(CHANGE_EVENT, { detail: type }));
+};
 
 export const getLoadingAnimationPreference = (): LoadingAnimationType => {
   try {
@@ -59,12 +93,63 @@ export const getLoadingAnimationPreference = (): LoadingAnimationType => {
 };
 
 export const setLoadingAnimationPreference = (type: LoadingAnimationType): void => {
+  if (!VALID_IDS.has(type)) return;
+  localMutationVersion += 1;
+  writeLocalCache(type);
+};
+
+export const syncLoadingAnimationPreference = async (): Promise<LoadingAnimationType> => {
+  const localCurrent = getLoadingAnimationPreference();
+  if (!isDbConfigured) return localCurrent;
+
+  const versionAtStart = localMutationVersion;
   try {
-    localStorage.setItem(STORAGE_KEY, type);
-  } catch {
-    // Ignore storage access failures
+    await ensureAppSettingsTable();
+    const res = await pool.query(
+      'SELECT setting_value FROM public.app_settings WHERE setting_key = $1 LIMIT 1',
+      [DB_SETTING_KEY]
+    );
+
+    if (localMutationVersion !== versionAtStart) {
+      return getLoadingAnimationPreference();
+    }
+
+    const dbValue = res.rows[0]?.setting_value;
+    if (typeof dbValue === 'string' && VALID_IDS.has(dbValue)) {
+      const validated = dbValue as LoadingAnimationType;
+      if (validated !== localCurrent) {
+        writeLocalCache(validated);
+      }
+      return validated;
+    }
+  } catch (err) {
+    console.warn('Could not sync loading animation preference from database:', err);
   }
-  window.dispatchEvent(new CustomEvent<LoadingAnimationType>(CHANGE_EVENT, { detail: type }));
+  return localCurrent;
+};
+
+export const saveLoadingAnimationPreference = async (
+  type: LoadingAnimationType
+): Promise<boolean> => {
+  if (!VALID_IDS.has(type)) return false;
+  setLoadingAnimationPreference(type);
+
+  if (!isDbConfigured) return false;
+
+  try {
+    await ensureAppSettingsTable();
+    await pool.query(
+      `INSERT INTO public.app_settings (setting_key, setting_value, updated_at)
+       VALUES ($1, $2, CURRENT_TIMESTAMP)
+       ON CONFLICT (setting_key)
+       DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = CURRENT_TIMESTAMP`,
+      [DB_SETTING_KEY, type]
+    );
+    return true;
+  } catch (err) {
+    console.error('Failed to save loading animation preference to database:', err);
+    return false;
+  }
 };
 
 export const useLoadingAnimationPreference = (): [
@@ -96,8 +181,9 @@ export const useLoadingAnimationPreference = (): [
   }, []);
 
   const update = (next: LoadingAnimationType) => {
+    if (!VALID_IDS.has(next)) return;
     setSelected(next);
-    setLoadingAnimationPreference(next);
+    void saveLoadingAnimationPreference(next);
   };
 
   return [selected, update];

@@ -48,18 +48,19 @@ const UiThemePreview: React.FC<{ theme: UiThemeType; compact?: boolean }> = ({
                                     ID Clinic Card
                                 </div>
                                 <div className="text-[9px] text-slate-500 leading-tight">
-                                    Neumorphism
+                                    Full Neumorphism
                                 </div>
                             </div>
                         </div>
-                        <span className="ui-preview-neu-btn w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-emerald-700">
-                            +
+                        <span className="ui-preview-neu-btn px-2 py-0.5 rounded-full flex items-center gap-1 text-[9px] font-semibold text-emerald-700">
+                            <span>Select</span>
+                            <span>▾</span>
                         </span>
                     </div>
 
                     <div className="ui-preview-neu-inset rounded-lg px-2.5 py-1.5 flex items-center justify-between">
                         <span className="text-[10px] text-slate-500">ค้นหาชื่อ / HN...</span>
-                        <span className="w-2 h-2 rounded-full bg-emerald-500/70" />
+                        <span className="w-2 h-2 rounded-full bg-emerald-500/80" />
                     </div>
 
                     <div className="ui-preview-neu-inset rounded-full h-2 p-0.5 flex items-center">
@@ -466,10 +467,10 @@ export const Settings: React.FC = () => {
         <button 
             onClick={() => handleExport(type)}
             disabled={!!loadingType}
-            className={`flex items-center justify-center px-4 py-3 text-sm font-medium text-white rounded-lg shadow-sm transition-all ${colorClass} ${loadingType ? 'opacity-50 cursor-not-allowed' : 'hover:shadow-md hover:scale-[1.02] active:scale-95'}`}
+            className={`neu-export-btn ${type === 'ALL' ? 'neu-export-btn-all' : ''} flex items-center justify-center px-4 py-3 text-sm font-medium text-white rounded-lg shadow-sm transition-all ${colorClass} ${loadingType ? 'opacity-50 cursor-not-allowed' : 'hover:shadow-md hover:scale-[1.02] active:scale-95'}`}
         >
             {loadingType === type ? (
-                <SquareGridLoader size="xs" className="text-white -ml-1 mr-2" />
+                <SquareGridLoader size="xs" className="text-current -ml-1 mr-2" />
             ) : <DownloadIcon className="mr-2 h-5 w-5" />}
             {label}
         </button>
@@ -482,13 +483,13 @@ export const Settings: React.FC = () => {
         <div className="p-6 md:p-8">
             <h1 className="text-2xl font-bold text-gray-800 mb-5">การตั้งค่า (Settings)</h1>
 
-            <div className="flex flex-wrap gap-2 border-b border-gray-200 mb-6">
+            <div className="neu-detail-tabs-wrap flex flex-wrap gap-2 border-b border-gray-200 mb-6 w-fit">
                 <button
                     type="button"
                     onClick={() => setActiveTab('EXPORT')}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                    className={`neu-detail-tab inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
                         activeTab === 'EXPORT'
-                            ? 'border-emerald-600 text-emerald-700 bg-emerald-50/50 rounded-t-lg'
+                            ? 'neu-detail-tab-active border-emerald-600 text-emerald-700 bg-emerald-50/50 rounded-t-lg'
                             : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                     }`}
                 >
@@ -498,9 +499,9 @@ export const Settings: React.FC = () => {
                 <button
                     type="button"
                     onClick={() => setActiveTab('PROGRAM')}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                    className={`neu-detail-tab inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
                         activeTab === 'PROGRAM'
-                            ? 'border-emerald-600 text-emerald-700 bg-emerald-50/50 rounded-t-lg'
+                            ? 'neu-detail-tab-active border-emerald-600 text-emerald-700 bg-emerald-50/50 rounded-t-lg'
                             : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                     }`}
                 >
@@ -565,7 +566,7 @@ export const Settings: React.FC = () => {
             {activeTab === 'PROGRAM' && (
                 <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 space-y-6">
                     {/* Sub-tabs inside Program Settings */}
-                    <div className="flex flex-wrap items-center gap-2 bg-gray-100 p-1.5 rounded-xl w-fit">
+                    <div className="neu-subtab-track flex flex-wrap items-center gap-2 bg-gray-100 p-1.5 rounded-xl w-fit">
                         <button
                             type="button"
                             onClick={() => setProgramSubTab('LOADING')}

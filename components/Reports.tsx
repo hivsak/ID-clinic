@@ -4,6 +4,7 @@ import { Patient, MedicalEventType } from '../types';
 import { determineHbvStatus, determineHcvStatus, formatThaiDateBE } from './utils';
 import { SearchIcon, ChevronDownIcon, ChevronLeftIcon } from './icons';
 import { DateInput } from './DateInput';
+import { useUiThemePreference } from '../services/uiPreference';
 
 interface ReportsProps {
     patients: Patient[];
@@ -96,11 +97,11 @@ const DonutChart: React.FC<{ data: { label: string; count: number; color: string
 
     return (
         <div className="flex flex-col items-center justify-center py-4">
-            <div className="relative w-48 h-48">
+            <div className="neu-donut-wrap relative w-48 h-48">
                 <svg viewBox="0 0 200 200" className="w-full h-full">
                     {slices}
                 </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <div className="neu-donut-hub absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                     <span className="text-3xl font-bold text-gray-700">{total}</span>
                     <span className="text-xs text-gray-500">Cases</span>
                 </div>
@@ -110,7 +111,7 @@ const DonutChart: React.FC<{ data: { label: string; count: number; color: string
                     <button 
                         key={item.label} 
                         onClick={() => item.id && onSliceClick?.(item.id)}
-                        className={`flex justify-between items-center text-sm p-1.5 rounded-lg hover:bg-gray-50 transition-colors ${item.count === 0 ? 'opacity-40 grayscale' : ''}`}
+                        className={`neu-donut-legend-btn flex justify-between items-center text-sm p-1.5 rounded-lg hover:bg-gray-50 transition-colors ${item.count === 0 ? 'opacity-40 grayscale' : ''}`}
                     >
                         <div className="flex items-center overflow-hidden">
                             <span className="w-3 h-3 rounded-full mr-2 flex-shrink-0" style={{ backgroundColor: item.color }}></span>
@@ -128,12 +129,16 @@ const DonutChart: React.FC<{ data: { label: string; count: number; color: string
 const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const GENERAL_LABELS = ['HIV', 'HBV', 'TPT', 'PrEP', 'PEP'];
 const GENERAL_COLORS = { HIV: '#3b82f6', HBV: '#10b981', TPT: '#f97316', PrEP: '#6366f1', PEP: '#a855f7' };
+const GENERAL_COLORS_NEU = { HIV: '#0284c7', HBV: '#059669', TPT: '#f59e0b', PrEP: '#0d9488', PEP: '#6366f1' };
 const SYPHILIS_SUBTYPES = ['Primary Syphilis', 'Secondary Syphilis', 'Early Syphilis', 'Late Latent Syphilis', 'Neuro Syphilis', 'Cardiovascular Syphilis', 'Congenital Syphilis', 'Syphilis (ไม่ทราบ)'];
 const TB_SUBTYPES = ["Disemminated TB", "TB lung", "TB larynx", "TB lymphadinitis", "TB pleuritis", "TB pericarditis", "TB peritonitis", "Tb colitis", "TB meningitis", "Tuberculoma", "TB spine", "TB arthritis", "TB endophthalmitis", "TB Liver abscess", "TB splenic abscess", "TB muscle abscess", "TB Nephritis"];
 const STD_COLORS = ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#10b981', '#06b6d4', '#3b82f6', '#6366f1', '#8b5cf6', '#d946ef', '#f43f5e', '#881337'];
 
 // --- General Trend Chart ---
 const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
+    const [uiTheme] = useUiThemePreference();
+    const chartColors = uiTheme === 'neumorphism' ? GENERAL_COLORS_NEU : GENERAL_COLORS;
+    const dotStroke = uiTheme === 'neumorphism' ? '#f5f9fb' : 'white';
     const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
     const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
     const [visibleCategories, setVisibleCategories] = useState<Set<string>>(new Set(GENERAL_LABELS));
@@ -236,22 +241,22 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
             </div>
             <div className="flex flex-wrap gap-2 mb-6">
                 {GENERAL_LABELS.map(cat => {
-                    const color = GENERAL_COLORS[cat as keyof typeof GENERAL_COLORS];
+                    const color = chartColors[cat as keyof typeof chartColors];
                     const isActive = visibleCategories.has(cat);
                     return (
-                        <button key={cat} onClick={() => toggleCategory(cat)} className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all border shadow-sm flex items-center gap-2 ${isActive ? `text-white border-transparent` : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'}`} style={{ backgroundColor: isActive ? color : undefined, borderColor: isActive ? color : undefined }}>
+                        <button key={cat} onClick={() => toggleCategory(cat)} className={`neu-chart-pill px-3 py-1.5 rounded-full text-xs font-medium transition-all border shadow-sm flex items-center gap-2 ${isActive ? `is-active text-white border-transparent` : 'is-off bg-white text-gray-400 border-gray-200 hover:bg-gray-50'}`} style={{ backgroundColor: isActive ? color : undefined, borderColor: isActive ? color : undefined }}>
                              <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-white' : 'bg-gray-300'}`}></span>{cat}
                         </button>
                     );
                 })}
             </div>
-            <div className="relative w-full overflow-hidden">
+            <div className="neu-chart-well relative w-full overflow-hidden">
                 {hoveredMonth !== null && (
-                    <div className="absolute z-10 bg-white border border-gray-200 shadow-lg rounded-lg p-3 text-xs min-w-[120px] pointer-events-none" style={{ left: `${(hoveredMonth / 11) * 80}%`, top: '10%', transform: hoveredMonth > 8 ? 'translateX(-100%)' : 'translateX(0)' }}>
+                    <div className="neu-chart-tooltip absolute z-10 bg-white border border-gray-200 shadow-lg rounded-lg p-3 text-xs min-w-[120px] pointer-events-none" style={{ left: `${(hoveredMonth / 11) * 80}%`, top: '10%', transform: hoveredMonth > 8 ? 'translateX(-100%)' : 'translateX(0)' }}>
                         <p className="font-bold text-gray-800 mb-2 border-b pb-1">{THAI_MONTHS[hoveredMonth]} {selectedYear + 543}</p>
                         <ul className="space-y-1">
                             {GENERAL_LABELS.filter(c => visibleCategories.has(c)).map(cat => (
-                                <li key={cat} className="flex justify-between items-center"><div className="flex items-center"><span className="w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: GENERAL_COLORS[cat as keyof typeof GENERAL_COLORS] }}></span><span className="text-gray-600">{cat}</span></div><span className="font-bold text-gray-900 ml-2">{monthlyData[hoveredMonth].counts[cat] || 0}</span></li>
+                                <li key={cat} className="flex justify-between items-center"><div className="flex items-center"><span className="w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: chartColors[cat as keyof typeof chartColors] }}></span><span className="text-gray-600">{cat}</span></div><span className="font-bold text-gray-900 ml-2">{monthlyData[hoveredMonth].counts[cat] || 0}</span></li>
                             ))}
                         </ul>
                     </div>
@@ -261,12 +266,12 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
                     const val = (maxCount / 5) * i;
                     const y = getY(val);
                     return (
-                        <g key={i}><line x1={padding.left} y1={y} x2={svgWidth - padding.right} y2={y} stroke="#e5e7eb" strokeWidth="1" /><text x={padding.left - 10} y={y + 4} textAnchor="end" fill="#9ca3af">{Math.round(val)}</text></g>
+                        <g key={i}><line x1={padding.left} y1={y} x2={svgWidth - padding.right} y2={y} stroke="#e5e7eb" strokeWidth="1" className="neu-chart-grid-line" /><text x={padding.left - 10} y={y + 4} textAnchor="end" fill="#9ca3af">{Math.round(val)}</text></g>
                     );
                 })}
                 {THAI_MONTHS.map((m, i) => <text key={m} x={getX(i)} y={svgHeight - 10} textAnchor="middle" fill="#6b7280">{m}</text>)}
-                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <path key={cat} d={getPath(cat)} fill="none" stroke={GENERAL_COLORS[cat as keyof typeof GENERAL_COLORS]} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="transition-all duration-300" />)}
-                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <g key={`dots-${cat}`}>{monthlyData.map((d, i) => d.counts[cat] && <circle key={i} cx={getX(i)} cy={getY(d.counts[cat])} r="3" fill={GENERAL_COLORS[cat as keyof typeof GENERAL_COLORS]} stroke="white" strokeWidth="1" />)}</g>)}
+                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <path key={cat} d={getPath(cat)} fill="none" stroke={chartColors[cat as keyof typeof chartColors]} strokeWidth={uiTheme === 'neumorphism' ? '2.5' : '2'} strokeLinecap="round" strokeLinejoin="round" className="transition-all duration-300" />)}
+                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <g key={`dots-${cat}`}>{monthlyData.map((d, i) => d.counts[cat] && <circle key={i} cx={getX(i)} cy={getY(d.counts[cat])} r={uiTheme === 'neumorphism' ? '3.5' : '3'} fill={chartColors[cat as keyof typeof chartColors]} stroke={dotStroke} strokeWidth={uiTheme === 'neumorphism' ? '1.5' : '1'} />)}</g>)}
                 {monthlyData.map((_, i) => <rect key={`overlay-${i}`} x={getX(i) - (chartWidth / 22)} y={padding.top} width={chartWidth / 11} height={chartHeight} fill="transparent" className="cursor-pointer hover:bg-gray-500 hover:bg-opacity-5 transition-colors" onMouseEnter={() => setHoveredMonth(i)} onMouseLeave={() => setHoveredMonth(null)} />)}
                 </svg>
             </div>
@@ -276,6 +281,7 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
 
 // --- STD Chart Component ---
 const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
+    const [uiTheme] = useUiThemePreference();
     const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
     const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
     const [visibleDiseases, setVisibleDiseases] = useState<Set<string>>(new Set());
@@ -383,7 +389,7 @@ const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
                             <button 
                                 key={d} 
                                 onClick={() => toggleDisease(d)} 
-                                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all border shadow-sm flex items-center gap-2 ${isActive ? `text-white border-transparent` : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'}`} 
+                                className={`neu-chart-pill px-3 py-1.5 rounded-full text-xs font-medium transition-all border shadow-sm flex items-center gap-2 ${isActive ? `is-active text-white border-transparent` : 'is-off bg-white text-gray-400 border-gray-200 hover:bg-gray-50'}`} 
                                 style={{ backgroundColor: isActive ? color : undefined, borderColor: isActive ? color : undefined }}
                             >
                                 <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-white' : 'bg-gray-300'}`}></span>{d}
@@ -394,9 +400,9 @@ const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
             )}
 
             {allFoundDiseases.length === 0 ? <div className="h-64 flex items-center justify-center text-gray-400 italic bg-gray-50 rounded-xl border border-dashed">ไม่มีข้อมูล STD ในฐานข้อมูล</div> : (
-                <div className="relative overflow-hidden">
+                <div className="neu-chart-well relative overflow-hidden">
                     {hoveredMonth !== null && (
-                         <div className="absolute z-10 bg-white border border-gray-200 shadow-lg rounded-lg p-3 text-xs min-w-[120px] pointer-events-none" style={{ left: `${(hoveredMonth / 11) * 80}%`, top: '10%', transform: hoveredMonth > 8 ? 'translateX(-100%)' : 'translateX(0)' }}>
+                         <div className="neu-chart-tooltip absolute z-10 bg-white border border-gray-200 shadow-lg rounded-lg p-3 text-xs min-w-[120px] pointer-events-none" style={{ left: `${(hoveredMonth / 11) * 80}%`, top: '10%', transform: hoveredMonth > 8 ? 'translateX(-100%)' : 'translateX(0)' }}>
                              <p className="font-bold text-gray-800 mb-2 border-b pb-1">{THAI_MONTHS[hoveredMonth]} {selectedYear + 543}</p>
                              <ul className="space-y-1">
                                  {allFoundDiseases.filter(d => visibleDiseases.has(d)).map((d, idx) => (
@@ -417,7 +423,7 @@ const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
                              const y = getY(val);
                              return (
                                 <g key={i}>
-                                    <line x1={padding.left} y1={y} x2={svgWidth - padding.right} y2={y} stroke="#e5e7eb" strokeWidth="1" />
+                                    <line x1={padding.left} y1={y} x2={svgWidth - padding.right} y2={y} stroke="#e5e7eb" strokeWidth="1" className="neu-chart-grid-line" />
                                     <text x={padding.left - 10} y={y + 4} textAnchor="end" fill="#9ca3af">{Math.round(val)}</text>
                                 </g>
                              );
@@ -438,7 +444,7 @@ const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
                                         className="transition-all duration-500" 
                                     />
                                     {monthlyData.map((m, i) => m.details[disease] > 0 && (
-                                        <circle key={i} cx={getX(i)} cy={getY(m.details[disease])} r="3.5" fill={color} stroke="white" strokeWidth="1.5" />
+                                        <circle key={i} cx={getX(i)} cy={getY(m.details[disease])} r="3.5" fill={color} stroke={uiTheme === 'neumorphism' ? '#f5f9fb' : 'white'} strokeWidth="1.5" />
                                     ))}
                                 </g>
                             );
@@ -548,6 +554,7 @@ const PatientGroupList: React.FC<{ title: string; patients: any[]; onBack: () =>
 
 // --- MAIN COMPONENT ---
 export const Reports: React.FC<ReportsProps> = ({ patients }) => {
+    const [uiTheme] = useUiThemePreference();
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [activeGroup, setActiveGroup] = useState<{ title: string; patients: any[]; type?: string } | null>(null);
@@ -753,8 +760,8 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
     const achievementRate = adjustedDenominator > 0 ? ((stats.earlyArt.groups.early.length / adjustedDenominator) * 100).toFixed(0) : 0;
 
     const earlyArtChartData = [
-        { label: 'ภายใน 7 วัน (Early)', count: stats.earlyArt.groups.early.length, color: '#10b981', id: 'early' },
-        { label: 'เกิน 7 วัน (มี OIs)', count: stats.earlyArt.groups.lateWithOi.length, color: '#f97316', id: 'lateWithOi' },
+        { label: 'ภายใน 7 วัน (Early)', count: stats.earlyArt.groups.early.length, color: uiTheme === 'neumorphism' ? '#059669' : '#10b981', id: 'early' },
+        { label: 'เกิน 7 วัน (มี OIs)', count: stats.earlyArt.groups.lateWithOi.length, color: uiTheme === 'neumorphism' ? '#f59e0b' : '#f97316', id: 'lateWithOi' },
         { label: 'เกิน 7 วัน (Late จริง)', count: stats.earlyArt.groups.lateTrue.length, color: '#ef4444', id: 'lateTrue' },
         { label: 'เริ่มรักษาที่อื่น (Elsewhere)', count: stats.earlyArt.groups.elsewhere.length, color: '#94a3b8', id: 'elsewhere' },
     ];
@@ -819,12 +826,12 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-                <Card title="ผู้ป่วย HIV ใหม่" value={stats.totalHiv} onClick={() => handleCardClick('HIV_NEW', 'รายชื่อผู้ป่วย HIV ใหม่', stats.lists.hivNew)} className="bg-blue-50 border-blue-100 text-blue-900" />
-                <Card title="ตรวจพบ HBV" value={stats.hbv.positive} onClick={() => handleCardClick('HBV', 'รายชื่อผู้ป่วยตรวจพบ HBV', stats.lists.hbv)} className="bg-emerald-50 border-emerald-100 text-emerald-900" />
-                <Card title="ได้รับ TPT" value={stats.tpt} onClick={() => handleCardClick('TPT', 'รายชื่อผู้ป่วยได้รับ TPT', stats.lists.tpt)} className="bg-orange-50 border-orange-100 text-orange-900" />
-                <Card title="เริ่ม PrEP" value={stats.prep} onClick={() => handleCardClick('PREP', 'รายชื่อผู้ป่วยเริ่ม PrEP', stats.lists.prep)} className="bg-indigo-50 border-indigo-100 text-indigo-900" />
-                <Card title="ได้รับ PEP" value={stats.pep} onClick={() => handleCardClick('PEP', 'รายชื่อผู้ป่วยได้รับ PEP', stats.lists.pep)} className="bg-purple-50 border-purple-100 text-purple-900" />
-                <Card title="วินิจฉัย STD" value={stats.std.totalDiagnoses} onClick={() => handleCardClick('STD', 'รายชื่อการวินิจฉัย STD', stats.lists.std)} className="bg-pink-50 border-pink-100 text-pink-900" />
+                <Card title="ผู้ป่วย HIV ใหม่" value={stats.totalHiv} onClick={() => handleCardClick('HIV_NEW', 'รายชื่อผู้ป่วย HIV ใหม่', stats.lists.hivNew)} className="neu-kpi-card bg-blue-50 border-blue-100 text-blue-900" />
+                <Card title="ตรวจพบ HBV" value={stats.hbv.positive} onClick={() => handleCardClick('HBV', 'รายชื่อผู้ป่วยตรวจพบ HBV', stats.lists.hbv)} className="neu-kpi-card bg-emerald-50 border-emerald-100 text-emerald-900" />
+                <Card title="ได้รับ TPT" value={stats.tpt} onClick={() => handleCardClick('TPT', 'รายชื่อผู้ป่วยได้รับ TPT', stats.lists.tpt)} className="neu-kpi-card bg-orange-50 border-orange-100 text-orange-900" />
+                <Card title="เริ่ม PrEP" value={stats.prep} onClick={() => handleCardClick('PREP', 'รายชื่อผู้ป่วยเริ่ม PrEP', stats.lists.prep)} className="neu-kpi-card bg-indigo-50 border-indigo-100 text-indigo-900" />
+                <Card title="ได้รับ PEP" value={stats.pep} onClick={() => handleCardClick('PEP', 'รายชื่อผู้ป่วยได้รับ PEP', stats.lists.pep)} className="neu-kpi-card bg-purple-50 border-purple-100 text-purple-900" />
+                <Card title="วินิจฉัย STD" value={stats.std.totalDiagnoses} onClick={() => handleCardClick('STD', 'รายชื่อการวินิจฉัย STD', stats.lists.std)} className="neu-kpi-card bg-pink-50 border-pink-100 text-pink-900" />
             </div>
 
             <div className="space-y-6">
@@ -834,27 +841,27 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                    <div className="bg-slate-800 text-white p-6 rounded-2xl shadow-sm flex flex-col justify-center items-center text-center">
+                    <div className="neu-early-hero bg-slate-800 text-white p-6 rounded-2xl shadow-sm flex flex-col justify-center items-center text-center">
                         <p className="text-xs uppercase tracking-widest opacity-60">เฉลี่ยรวมทั้งหมด</p>
                         <p className="text-5xl font-bold mt-2">{avg.total}</p>
                         <p className="text-sm mt-1 opacity-70">วัน</p>
                     </div>
-                    <div onClick={() => handleSliceClick('early')} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-center items-center text-center cursor-pointer hover:bg-emerald-50 transition-colors">
+                    <div onClick={() => handleSliceClick('early')} className="neu-early-card bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-center items-center text-center cursor-pointer hover:bg-emerald-50 transition-colors">
                         <p className="text-xs font-bold text-emerald-600 uppercase tracking-widest">เฉลี่ยกลุ่ม Early</p>
                         <p className="text-4xl font-bold text-gray-800 mt-2">{avg.early}</p>
                         <p className="text-sm text-gray-400 mt-1">วัน (≤ 7 วัน)</p>
                     </div>
-                    <div onClick={() => handleSliceClick('lateWithOi')} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-center items-center text-center cursor-pointer hover:bg-orange-50 transition-colors">
+                    <div onClick={() => handleSliceClick('lateWithOi')} className="neu-early-card bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-center items-center text-center cursor-pointer hover:bg-orange-50 transition-colors">
                         <p className="text-xs font-bold text-orange-600 uppercase tracking-widest">เฉลี่ยกลุ่ม Late (มี OIs)</p>
                         <p className="text-4xl font-bold text-gray-800 mt-2">{avg.lateWithOi}</p>
                         <p className="text-sm text-gray-400 mt-1">วัน (ความล่าช้าจากอาการ)</p>
                     </div>
-                    <div onClick={() => handleSliceClick('lateTrue')} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-center items-center text-center cursor-pointer hover:bg-red-50 transition-colors">
+                    <div onClick={() => handleSliceClick('lateTrue')} className="neu-early-card bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-center items-center text-center cursor-pointer hover:bg-red-50 transition-colors">
                         <p className="text-xs font-bold text-red-600 uppercase tracking-widest">เฉลี่ยกลุ่ม Late จริง</p>
                         <p className="text-4xl font-bold text-gray-800 mt-2">{avg.lateTrue}</p>
                         <p className="text-sm text-gray-400 mt-1">วัน (ไม่มี OIs)</p>
                     </div>
-                    <div onClick={() => handleSliceClick('elsewhere')} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-center items-center text-center cursor-pointer hover:bg-slate-50 transition-colors">
+                    <div onClick={() => handleSliceClick('elsewhere')} className="neu-early-card bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-center items-center text-center cursor-pointer hover:bg-slate-50 transition-colors">
                         <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">เริ่มรักษาที่อื่น</p>
                         <p className="text-4xl font-bold text-gray-800 mt-2">{stats.referredElsewhere.length}</p>
                         <p className="text-sm text-gray-400 mt-1">ราย (Elsewhere)</p>
@@ -869,7 +876,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                         </h3>
                         < DonutChart data={earlyArtChartData} onSliceClick={handleSliceClick} />
                      </div>
-                     <div className="bg-emerald-600 text-white p-8 rounded-2xl shadow-lg flex flex-col items-start justify-between">
+                     <div className="neu-perf-goal bg-emerald-600 text-white p-8 rounded-2xl shadow-lg flex flex-col items-start justify-between">
                         <div>
                              <h3 className="text-xl font-bold">Performance Goal</h3>
                              <p className="mt-2 text-emerald-100 text-sm leading-relaxed">
@@ -879,7 +886,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                         </div>
                         <div className="w-full mt-8">
                             <div className="flex justify-between text-xs font-bold mb-2"><span>ACHIEVEMENT RATE (Adjusted)</span><span>{achievementRate}%</span></div>
-                            <div className="w-full bg-emerald-700/50 rounded-full h-3"><div className="bg-white h-3 rounded-full transition-all duration-1000 shadow-sm" style={{ width: `${achievementRate}%` }}></div></div>
+                            <div className="neu-perf-track w-full bg-emerald-700/50 rounded-full h-3"><div className="bg-white h-3 rounded-full transition-all duration-1000 shadow-sm" style={{ width: `${achievementRate}%` }}></div></div>
                             <p className="text-[10px] mt-4 opacity-70 italic font-medium">* Achievement = Early / (Early + Late จริง)</p>
                         </div>
                      </div>

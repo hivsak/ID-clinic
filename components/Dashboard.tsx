@@ -13,9 +13,9 @@ const StatCard = ({ title, value, icon, colorClass, onClick, bgGradient, delay }
     <div 
         onClick={onClick} 
         style={{ animationDelay: delay }}
-        className={`relative overflow-hidden bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex items-center space-x-4 opacity-0 animate-fade-in-up ${onClick ? 'cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-95 transition-all duration-300' : 'hover:-translate-y-1 transition-transform duration-300'}`}
+        className={`neu-dash-stat relative overflow-hidden bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex items-center space-x-4 opacity-0 animate-fade-in-up ${onClick ? 'cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-95 transition-all duration-300' : 'hover:-translate-y-1 transition-transform duration-300'}`}
     >
-        <div className={`p-4 rounded-xl shadow-inner ${colorClass} transition-transform duration-500 hover:rotate-12`}>
+        <div className={`neu-dash-icon-well p-4 rounded-xl shadow-inner ${colorClass} transition-transform duration-500 hover:rotate-12`}>
             {icon}
         </div>
         <div className="relative z-10 text-left">
@@ -126,7 +126,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ patients, onNavigateToPati
                             <div 
                                 key={item.label} 
                                 onClick={() => onNavigateToPatients(item.status)}
-                                className="group cursor-pointer p-2 -m-2 rounded-xl hover:bg-slate-50 transition-colors"
+                                className="neu-dash-row group cursor-pointer p-2 -m-2 rounded-xl hover:bg-slate-50 transition-colors"
                             >
                                 <div className="flex justify-between text-sm font-medium mb-2">
                                     <span className="text-slate-600 group-hover:text-emerald-700 font-semibold transition-colors">{item.label}</span>
@@ -144,11 +144,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ patients, onNavigateToPati
                 <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 flex flex-col opacity-0 animate-fade-in-up hover:shadow-lg transition-shadow duration-300" style={{ animationDelay: '500ms' }}>
                     <h3 className="text-xl font-bold text-slate-800 mb-6">ข้อมูลประชากร</h3>
                     <div className="grid grid-cols-2 gap-6 mb-8">
-                        <div className="bg-indigo-50 p-6 rounded-2xl text-center border border-indigo-100 hover:scale-105 transition-transform duration-300">
+                        <div className="neu-dash-demo-male bg-indigo-50 p-6 rounded-2xl text-center border border-indigo-100 hover:scale-105 transition-transform duration-300">
                             <p className="text-sm font-semibold text-indigo-600 uppercase tracking-wide mb-1">ชาย</p>
                             <p className="text-4xl font-bold text-indigo-900">{stats.male}</p>
                         </div>
-                        <div className="bg-pink-50 p-6 rounded-2xl text-center border border-pink-100 hover:scale-105 transition-transform duration-300">
+                        <div className="neu-dash-demo-female bg-pink-50 p-6 rounded-2xl text-center border border-pink-100 hover:scale-105 transition-transform duration-300">
                             <p className="text-sm font-semibold text-pink-600 uppercase tracking-wide mb-1">หญิง</p>
                             <p className="text-4xl font-bold text-pink-900">{stats.female}</p>
                         </div>

@@ -75,8 +75,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onChangeView, noti
             )}
         </button>
         {isNotificationsOpen && (
-             <div className="absolute right-0 mt-3 w-80 bg-white rounded-2xl shadow-xl border border-slate-100 z-[60] overflow-hidden animate-fade-in-up origin-top-right">
-                <div className="p-4 border-b border-slate-100 bg-slate-50/50">
+             <div className="neu-notif-dropdown absolute right-0 mt-3 w-80 bg-white rounded-2xl shadow-xl border border-slate-100 z-[60] overflow-hidden animate-fade-in-up origin-top-right">
+                <div className="p-4 border-b border-slate-100 bg-slate-50/50 rounded-t-xl">
                     <h4 className="text-sm font-bold text-slate-800">การแจ้งเตือน ({notifications.length})</h4>
                 </div>
                 <div className="max-h-80 overflow-y-auto">
@@ -109,7 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onChangeView, noti
         {/* Mobile Top Header */}
         <header className="md:hidden fixed top-0 left-0 w-full h-16 bg-white/90 backdrop-blur-md border-b border-slate-200 flex items-center justify-between px-4 z-50 print:hidden">
              <div className="flex items-center">
-                <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl h-9 w-9 flex items-center justify-center text-white font-bold text-sm shadow-sm">
+                <div className="neu-id-logo bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl h-9 w-9 flex items-center justify-center text-white font-bold text-sm shadow-sm">
                     ID
                 </div>
                 <h1 className="text-lg font-bold text-slate-800 ml-3 tracking-tight">ID Clinic</h1>
@@ -128,7 +128,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onChangeView, noti
 
                 {/* Logo and Title - Desktop only */}
                 <div className="hidden md:flex items-center group">
-                    <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl h-10 w-10 flex items-center justify-center text-white font-bold text-lg shadow-md shadow-emerald-500/20 group-hover:rotate-12 transition-transform duration-300">
+                    <div className="neu-id-logo bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl h-10 w-10 flex items-center justify-center text-white font-bold text-lg shadow-md shadow-emerald-500/20 group-hover:rotate-12 transition-transform duration-300">
                         ID
                     </div>
                     <div className="ml-3">

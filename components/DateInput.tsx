@@ -161,8 +161,8 @@ export const DateInput: React.FC<DateInputProps> = ({ value, onChange, name = ''
                     key={d}
                     type="button"
                     onClick={() => selectDate(date)}
-                    className={`h-8 w-8 rounded-full flex items-center justify-center text-sm hover:bg-emerald-100 
-                        ${isSelected ? 'bg-emerald-600 text-white hover:bg-emerald-700' : ''}
+                    className={`neu-calendar-day h-8 w-8 rounded-full flex items-center justify-center text-sm hover:bg-emerald-100 
+                        ${isSelected ? 'neu-calendar-day-selected bg-emerald-600 text-white hover:bg-emerald-700' : ''}
                         ${isToday && !isSelected ? 'border border-emerald-500 text-emerald-600' : 'text-gray-700'}
                     `}
                 >
@@ -179,7 +179,7 @@ export const DateInput: React.FC<DateInputProps> = ({ value, onChange, name = ''
         }
 
         return (
-            <div className="absolute top-full left-0 mt-1 bg-white border border-gray-200 shadow-lg rounded-lg p-4 z-50 min-w-[280px]">
+            <div className="neu-calendar-popup absolute top-full left-0 mt-1 bg-white border border-gray-200 shadow-lg rounded-lg p-4 z-50 min-w-[280px]">
                 {/* Header */}
                 <div className="flex justify-between items-center mb-4">
                     <button type="button" onClick={() => changeMonth(-1)} className="p-1 hover:bg-gray-100 rounded-full text-gray-600">

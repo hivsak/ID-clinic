@@ -184,7 +184,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
       </div>
 
       {/* Tabs Navigation */}
-      <div className="border-b border-slate-200 mb-8 overflow-x-auto print:hidden">
+      <div className="neu-detail-tabs-wrap border-b border-slate-200 mb-8 overflow-x-auto print:hidden">
         <nav className="-mb-px flex space-x-1" aria-label="Tabs">
           {tabs.map(tab => {
             const hasIcon = 'icon' in tab;
@@ -196,9 +196,9 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as Tab)}
                 className={`
-                    whitespace-nowrap py-4 px-5 font-medium text-sm border-b-2 transition-all duration-200 flex items-center justify-center gap-2 outline-none
+                    neu-detail-tab whitespace-nowrap py-4 px-5 font-medium text-sm border-b-2 transition-all duration-200 flex items-center justify-center gap-2 outline-none
                     ${isActive 
-                        ? 'border-emerald-500 text-emerald-700 bg-emerald-50/50' 
+                        ? 'neu-detail-tab-active border-emerald-500 text-emerald-700 bg-emerald-50/50' 
                         : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 hover:bg-slate-50'}
                 `}
               >

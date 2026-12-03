@@ -279,19 +279,19 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                 <div className="flex gap-2 flex-wrap">
                     <button 
                         onClick={() => setTptFilter(!tptFilter)}
-                        className={`px-4 py-1.5 text-xs font-bold rounded-full border transition-all duration-300 ${tptFilter ? 'bg-emerald-100 text-emerald-700 border-emerald-200 shadow-sm scale-105' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:scale-105'}`}
+                        className={`neu-filter-pill px-4 py-1.5 text-xs font-bold rounded-full border transition-all duration-300 ${tptFilter ? 'neu-filter-pill-active bg-emerald-100 text-emerald-700 border-emerald-200 shadow-sm scale-105' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:scale-105'}`}
                     >
                         {tptFilter ? '✓ TPT' : 'TPT'}
                     </button>
                     <button 
                         onClick={() => setPrepFilter(!prepFilter)}
-                        className={`px-4 py-1.5 text-xs font-bold rounded-full border transition-all duration-300 ${prepFilter ? 'bg-indigo-100 text-indigo-700 border-indigo-200 shadow-sm scale-105' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:scale-105'}`}
+                        className={`neu-filter-pill px-4 py-1.5 text-xs font-bold rounded-full border transition-all duration-300 ${prepFilter ? 'neu-filter-pill-active bg-indigo-100 text-indigo-700 border-indigo-200 shadow-sm scale-105' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:scale-105'}`}
                     >
                         {prepFilter ? '✓ PrEP' : 'PrEP'}
                     </button>
                     <button 
                         onClick={() => setPepFilter(!pepFilter)}
-                        className={`px-4 py-1.5 text-xs font-bold rounded-full border transition-all duration-300 ${pepFilter ? 'bg-purple-100 text-purple-700 border-purple-200 shadow-sm scale-105' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:scale-105'}`}
+                        className={`neu-filter-pill px-4 py-1.5 text-xs font-bold rounded-full border transition-all duration-300 ${pepFilter ? 'neu-filter-pill-active bg-purple-100 text-purple-700 border-purple-200 shadow-sm scale-105' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:scale-105'}`}
                     >
                         {pepFilter ? '✓ PEP' : 'PEP'}
                     </button>
@@ -385,7 +385,7 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                 <button 
                     onClick={() => handlePageChange(currentPage - 1)}
                     disabled={currentPage === 1}
-                    className="p-2 rounded-lg hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-slate-600 hover:-translate-x-1"
+                    className="neu-page-btn p-2 rounded-lg hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-slate-600 hover:-translate-x-1"
                 >
                     <ChevronLeftIcon />
                 </button>
@@ -401,7 +401,7 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                          <button 
                             key={pNum}
                             onClick={() => handlePageChange(pNum)}
-                            className={`w-8 h-8 rounded-lg text-sm font-medium transition-all duration-200 ${currentPage === pNum ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/30 scale-110' : 'text-slate-600 hover:bg-slate-100 hover:scale-105'}`}
+                            className={`neu-page-btn w-8 h-8 rounded-lg text-sm font-medium transition-all duration-200 ${currentPage === pNum ? 'neu-page-btn-active bg-emerald-600 text-white shadow-md shadow-emerald-500/30 scale-110' : 'text-slate-600 hover:bg-slate-100 hover:scale-105'}`}
                         >
                             {pNum}
                         </button>
@@ -411,7 +411,7 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                 <button 
                     onClick={() => handlePageChange(currentPage + 1)}
                     disabled={currentPage === totalPages || totalPages === 0}
-                    className="p-2 rounded-lg hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-slate-600 hover:translate-x-1"
+                    className="neu-page-btn p-2 rounded-lg hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-slate-600 hover:translate-x-1"
                 >
                     <ChevronRightIcon />
                 </button>

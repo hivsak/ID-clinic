@@ -179,7 +179,7 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({ label, value, onCha
                 <input
                     ref={inputRef}
                     type="text"
-                    className={`block w-full pl-3 pr-8 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-emerald-500 focus:border-emerald-500 sm:text-sm ${disabled ? 'bg-gray-100 cursor-not-allowed text-gray-500' : 'text-gray-900'}`}
+                    className={`neu-dropdown-input block w-full pl-3 pr-8 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-emerald-500 focus:border-emerald-500 sm:text-sm ${disabled ? 'bg-gray-100 cursor-not-allowed text-gray-500' : 'text-gray-900'}`}
                     placeholder={placeholder}
                     value={search}
                     onChange={(e) => {
@@ -196,7 +196,7 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({ label, value, onCha
             </div>
 
             {isOpen && !disabled && (
-                <ul className="absolute z-20 w-full bg-white shadow-lg max-h-60 rounded-md py-1 text-base ring-1 ring-black ring-opacity-5 overflow-auto focus:outline-none sm:text-sm mt-1">
+                <ul className="neu-dropdown-menu absolute z-20 w-full bg-white shadow-lg max-h-60 rounded-md py-1 text-base ring-1 ring-black ring-opacity-5 overflow-auto focus:outline-none sm:text-sm mt-1">
                     {filteredOptions.length === 0 ? (
                         <li className="cursor-default select-none relative py-2 pl-3 pr-9 text-gray-500 italic">
                             ไม่พบข้อมูล "{search}"
@@ -205,7 +205,7 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({ label, value, onCha
                         filteredOptions.map((opt, idx) => (
                             <li
                                 key={`${opt}-${idx}`}
-                                className={`cursor-pointer select-none relative py-2 pl-3 pr-9 hover:bg-emerald-50 text-gray-900 ${opt === value ? 'bg-emerald-50 font-medium text-emerald-700' : ''}`}
+                                className={`neu-dropdown-item cursor-pointer select-none relative py-2 pl-3 pr-9 hover:bg-emerald-50 text-gray-900 ${opt === value ? 'neu-dropdown-item-active bg-emerald-50 font-medium text-emerald-700' : ''}`}
                                 onClick={() => handleSelect(opt)}
                             >
                                 <span className="block truncate">

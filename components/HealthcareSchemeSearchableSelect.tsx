@@ -80,7 +80,7 @@ export const HealthcareSchemeSearchableSelect: React.FC<HealthcareSchemeSearchab
                 <div className="relative mt-1">
                     <input
                         type="text"
-                        className={inputClass + " pr-10"}
+                        className={inputClass + " pr-10 neu-dropdown-input"}
                         placeholder={placeholder}
                         value={searchTerm}
                         onChange={(e) => {
@@ -96,19 +96,22 @@ export const HealthcareSchemeSearchableSelect: React.FC<HealthcareSchemeSearchab
                 </div>
 
                 {isOpen && (
-                    <ul className="absolute z-50 w-full bg-white shadow-xl max-h-60 rounded-xl py-1 text-sm ring-1 ring-black ring-opacity-5 overflow-auto focus:outline-none mt-1 border border-slate-100">
+                    <ul className="neu-dropdown-menu absolute z-50 w-full bg-white shadow-xl max-h-60 rounded-xl py-1 text-sm ring-1 ring-black ring-opacity-5 overflow-auto focus:outline-none mt-1 border border-slate-100">
                         {filteredOptions.length === 0 ? (
                             <li className="px-4 py-2 text-slate-400 italic">ไม่พบตัวเลือก</li>
                         ) : (
-                            filteredOptions.map((opt, idx) => (
-                                <li
-                                    key={`${opt}-${idx}`}
-                                    className={`cursor-pointer select-none relative py-2.5 px-4 hover:bg-emerald-50 transition-colors ${((opt === 'อื่นๆ ระบุ' && isManualMode) || (opt === selectedValue && !isManualMode)) ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-700'}`}
-                                    onClick={() => handleOptionClick(opt)}
-                                >
-                                    {opt}
-                                </li>
-                            ))
+                            filteredOptions.map((opt, idx) => {
+                                const isOptSelected = (opt === 'อื่นๆ ระบุ' && isManualMode) || (opt === selectedValue && !isManualMode);
+                                return (
+                                    <li
+                                        key={`${opt}-${idx}`}
+                                        className={`neu-dropdown-item cursor-pointer select-none relative py-2.5 px-4 hover:bg-emerald-50 transition-colors ${isOptSelected ? 'neu-dropdown-item-active bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-700'}`}
+                                        onClick={() => handleOptionClick(opt)}
+                                    >
+                                        {opt}
+                                    </li>
+                                );
+                            })
                         )}
                     </ul>
                 )}

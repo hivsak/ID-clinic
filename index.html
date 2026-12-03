@@ -218,13 +218,16 @@
 
       @media screen {
         html.ui-neumorphism {
-          --neu-bg: #e8ecf1;
-          --neu-surface: #e8ecf1;
-          --neu-surface-alt: #e1e6ec;
-          --neu-surface-modal: #edf1f6;
-          --neu-shadow-dark: rgba(163, 177, 198, 0.56);
-          --neu-shadow-light: rgba(255, 255, 255, 0.92);
-          --neu-border: rgba(255, 255, 255, 0.65);
+          --neu-bg: #eef3f6;
+          --neu-surface: #f5f9fb;
+          --neu-surface-alt: #e6edf2;
+          --neu-surface-modal: #f9fcfe;
+          --neu-shadow-dark: rgba(148, 165, 184, 0.34);
+          --neu-shadow-light: rgba(255, 255, 255, 0.98);
+          --neu-border: rgba(255, 255, 255, 0.92);
+          --neu-emerald: #059669;
+          --neu-emerald-bright: #10b981;
+          --neu-emerald-soft: #e6f6ef;
         }
 
         html.ui-neumorphism body,
@@ -233,19 +236,47 @@
           background-color: var(--neu-bg) !important;
         }
 
-        /* Login backdrop subtle blend */
-        html.ui-neumorphism .bg-gradient-to-br.from-emerald-50.to-slate-100 {
-          background: linear-gradient(135deg, #e5efe9 0%, #e8ecf1 55%, #e2e8f0 100%) !important;
+        /* Custom Scrollbar harmonizes with porcelain canvas */
+        html.ui-neumorphism ::-webkit-scrollbar-track {
+          background: #e9eff4;
+        }
+        html.ui-neumorphism ::-webkit-scrollbar-thumb {
+          background: #cbd5e1;
+          border-radius: 9999px;
         }
 
-        /* Header & Top/Bottom Navigation */
+        /* Login backdrop subtle emerald-porcelain blend */
+        html.ui-neumorphism .bg-gradient-to-br.from-emerald-50.to-slate-100 {
+          background: linear-gradient(145deg, #ecf8f2 0%, #f1f6f8 52%, #e8eff4 100%) !important;
+        }
+
+        /* Header & Navigation Bar */
         html.ui-neumorphism header {
           background-color: var(--neu-surface) !important;
           border-color: var(--neu-border) !important;
-          box-shadow: 0 6px 18px rgba(163, 177, 198, 0.42) !important;
+          box-shadow: 0 8px 22px rgba(148, 165, 184, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.85) !important;
         }
 
-        /* Cards & Containers (exclude isolated previews and PDF print sheets) */
+        /* Raised Neumorphism Frame for ID Logo */
+        html.ui-neumorphism .neu-id-logo {
+          border: 3px solid #f5f9fb !important;
+          box-shadow:
+            5px 5px 12px rgba(148, 165, 184, 0.42),
+            -4px -4px 10px rgba(255, 255, 255, 1),
+            inset 2px 2px 4px rgba(255, 255, 255, 0.34),
+            inset -2px -2px 5px rgba(6, 78, 59, 0.28) !important;
+        }
+
+        html.ui-neumorphism .neu-id-logo-lg {
+          border: 5px solid #f5f9fb !important;
+          box-shadow:
+            9px 9px 20px rgba(148, 165, 184, 0.42),
+            -8px -8px 18px rgba(255, 255, 255, 1),
+            inset 3px 3px 6px rgba(255, 255, 255, 0.36),
+            inset -3px -3px 7px rgba(6, 78, 59, 0.28) !important;
+        }
+
+        /* Cards & Main Containers (exclude isolated previews and PDF print sheets) */
         html.ui-neumorphism :not(.ui-preview-isolated):not([data-timeline-pdf-page]):not([data-lab-pdf-page]) > .bg-white.rounded-3xl:not(.ui-preview-isolated),
         html.ui-neumorphism :not(.ui-preview-isolated) .bg-white.rounded-2xl:not(.ui-preview-isolated):not([data-timeline-pdf-page] *):not([data-lab-pdf-page] *),
         html.ui-neumorphism :not(.ui-preview-isolated) .bg-white.rounded-xl:not(.ui-preview-isolated):not([data-timeline-pdf-page] *):not([data-lab-pdf-page] *),
@@ -253,53 +284,156 @@
         html.ui-neumorphism .bg-white\/80.rounded-3xl {
           background-color: var(--neu-surface) !important;
           border-color: var(--neu-border) !important;
-          box-shadow: 8px 8px 18px var(--neu-shadow-dark), -8px -8px 18px var(--neu-shadow-light) !important;
+          box-shadow: 7px 7px 18px var(--neu-shadow-dark), -7px -7px 18px var(--neu-shadow-light) !important;
         }
 
-        /* Modals & Dialogs sit cleanly above backdrop */
+        /* Modals & Dialogs */
         html.ui-neumorphism [role="dialog"] > .bg-white,
         html.ui-neumorphism .fixed.inset-0 > .bg-white {
           background-color: var(--neu-surface-modal) !important;
+          border: 1px solid rgba(255, 255, 255, 0.96) !important;
+          box-shadow: 14px 14px 32px rgba(15, 23, 42, 0.2), -7px -7px 18px rgba(255, 255, 255, 0.9) !important;
+        }
+
+        /* Recessed inner summary / display blocks inside cards */
+        html.ui-neumorphism .bg-white .bg-slate-50.rounded-2xl:not(.ui-preview-isolated *):not([data-timeline-pdf-page] *):not([data-lab-pdf-page] *),
+        html.ui-neumorphism .bg-white .bg-slate-50.rounded-xl:not(.ui-preview-isolated *):not([data-timeline-pdf-page] *):not([data-lab-pdf-page] *),
+        html.ui-neumorphism .bg-white .bg-gray-50.rounded-xl:not(.ui-preview-isolated *):not([data-timeline-pdf-page] *):not([data-lab-pdf-page] *),
+        html.ui-neumorphism .bg-white .bg-gray-50.rounded-lg:not(.ui-preview-isolated *):not([data-timeline-pdf-page] *):not([data-lab-pdf-page] *),
+        html.ui-neumorphism .bg-white .bg-gray-50.rounded-md:not(.ui-preview-isolated *):not([data-timeline-pdf-page] *):not([data-lab-pdf-page] *) {
+          background-color: var(--neu-surface-alt) !important;
           border-color: rgba(255, 255, 255, 0.78) !important;
-          box-shadow: 12px 12px 28px rgba(15, 23, 42, 0.28), -6px -6px 16px rgba(255, 255, 255, 0.75) !important;
+          box-shadow: inset 3px 3px 7px rgba(148, 165, 184, 0.28), inset -3px -3px 7px var(--neu-shadow-light) !important;
         }
 
-        /* Recessed inner summary blocks inside cards */
-        html.ui-neumorphism .bg-white .bg-slate-50.rounded-2xl:not(.ui-preview-isolated *),
-        html.ui-neumorphism .bg-white .bg-slate-50.rounded-xl:not(.ui-preview-isolated *),
-        html.ui-neumorphism .bg-white .bg-gray-50.rounded-xl:not(.ui-preview-isolated *),
-        html.ui-neumorphism .bg-white .bg-gray-50.rounded-lg:not(.ui-preview-isolated *) {
-          background-color: var(--neu-surface-alt) !important;
-          border-color: rgba(255, 255, 255, 0.45) !important;
-          box-shadow: inset 4px 4px 8px var(--neu-shadow-dark), inset -4px -4px 8px var(--neu-shadow-light) !important;
-        }
-
-        /* Dashboard Stat Icon Wells */
-        html.ui-neumorphism .shadow-inner.rounded-xl {
+        /* Dashboard Stat Icon Wells & Tiles */
+        html.ui-neumorphism .neu-dash-stat {
           background-color: var(--neu-surface) !important;
-          box-shadow: inset 4px 4px 8px var(--neu-shadow-dark), inset -4px -4px 8px var(--neu-shadow-light) !important;
+          border-color: var(--neu-border) !important;
+          box-shadow: 8px 8px 18px var(--neu-shadow-dark), -8px -8px 18px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .shadow-inner.rounded-xl,
+        html.ui-neumorphism .neu-dash-icon-well {
+          background-color: var(--neu-surface-alt) !important;
+          border: 1px solid rgba(255, 255, 255, 0.85) !important;
+          box-shadow: inset 3px 3px 7px rgba(148, 165, 184, 0.3), inset -3px -3px 7px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-dash-row:hover {
+          background-color: rgba(255, 255, 255, 0.78) !important;
+          box-shadow: 4px 4px 10px rgba(148, 165, 184, 0.2), -4px -4px 10px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-dash-demo-male {
+          background: linear-gradient(145deg, #f5f8fc, #ebf1f8) !important;
+          border-color: rgba(255, 255, 255, 0.92) !important;
+          box-shadow: 6px 6px 14px rgba(148, 165, 184, 0.3), -6px -6px 14px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-dash-demo-female {
+          background: linear-gradient(145deg, #fbf6f9, #f5ecf2) !important;
+          border-color: rgba(255, 255, 255, 0.92) !important;
+          box-shadow: 6px 6px 14px rgba(148, 165, 184, 0.3), -6px -6px 14px var(--neu-shadow-light) !important;
         }
 
-        /* Inputs, Selects, Textareas -> Soft inset well */
-        html.ui-neumorphism input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
-        html.ui-neumorphism textarea,
-        html.ui-neumorphism select:not(.bg-transparent) {
+        /* Text Inputs & Textareas -> Soft bright inset wells */
+        html.ui-neumorphism input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.neu-dropdown-input),
+        html.ui-neumorphism textarea {
           background-color: var(--neu-surface-alt) !important;
-          border-color: rgba(255, 255, 255, 0.5) !important;
+          border-color: rgba(255, 255, 255, 0.82) !important;
           color: #1e293b !important;
-          box-shadow: inset 3px 3px 7px rgba(163, 177, 198, 0.54), inset -3px -3px 7px rgba(255, 255, 255, 0.88) !important;
-          transition: box-shadow 180ms ease, border-color 180ms ease;
+          border-radius: 0.85rem !important;
+          box-shadow: inset 3px 3px 7px rgba(148, 165, 184, 0.28), inset -3px -3px 7px var(--neu-shadow-light) !important;
+          transition: box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+        }
+
+        /* Native <select> Dropdown Triggers & Searchable Select Inputs -> RAISED extruded tactile controls */
+        html.ui-neumorphism select:not(.bg-transparent),
+        html.ui-neumorphism input.neu-dropdown-input {
+          background-color: var(--neu-surface) !important;
+          border-color: var(--neu-border) !important;
+          color: #1e293b !important;
+          border-radius: 0.9rem !important;
+          box-shadow: 5px 5px 12px rgba(148, 165, 184, 0.28), -5px -5px 12px var(--neu-shadow-light) !important;
+          transition: box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+        }
+        html.ui-neumorphism select:not(.bg-transparent):hover,
+        html.ui-neumorphism input.neu-dropdown-input:hover {
+          background-color: #ffffff !important;
         }
 
         html.ui-neumorphism input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
-        html.ui-neumorphism textarea:focus,
-        html.ui-neumorphism select:not(.bg-transparent):focus {
+        html.ui-neumorphism textarea:focus {
           outline: none !important;
           border-color: #10b981 !important;
-          box-shadow: inset 2px 2px 5px rgba(163, 177, 198, 0.5), inset -2px -2px 5px rgba(255, 255, 255, 0.9), 0 0 0 2px rgba(16, 185, 129, 0.28) !important;
+          box-shadow: inset 2px 2px 5px rgba(148, 165, 184, 0.24), inset -2px -2px 5px var(--neu-shadow-light), 0 0 0 2.5px rgba(16, 185, 129, 0.24) !important;
         }
 
-        /* Neutral / Secondary Buttons -> Extruded tactile buttons */
+        html.ui-neumorphism select:not(.bg-transparent):focus,
+        html.ui-neumorphism input.neu-dropdown-input:focus {
+          outline: none !important;
+          border-color: #10b981 !important;
+          background-color: #ffffff !important;
+          box-shadow: 5px 5px 12px rgba(148, 165, 184, 0.28), -5px -5px 12px var(--neu-shadow-light), 0 0 0 2.5px rgba(16, 185, 129, 0.26) !important;
+        }
+
+        /* Checkboxes & Radios -> Clean emerald accent */
+        html.ui-neumorphism input[type="checkbox"],
+        html.ui-neumorphism input[type="radio"] {
+          accent-color: #059669 !important;
+          box-shadow: 2px 2px 5px rgba(148, 165, 184, 0.25), -2px -2px 5px var(--neu-shadow-light);
+        }
+
+        /* Floating Dropdown Popovers (Searchable Selects, Calendar, Notification Menu) */
+        html.ui-neumorphism .neu-dropdown-menu,
+        html.ui-neumorphism .neu-calendar-popup,
+        html.ui-neumorphism .neu-notif-dropdown {
+          background-color: var(--neu-surface-modal) !important;
+          border: 1px solid rgba(255, 255, 255, 0.96) !important;
+          border-radius: 1.15rem !important;
+          padding: 0.4rem !important;
+          box-shadow:
+            10px 14px 28px rgba(148, 165, 184, 0.34),
+            -6px -6px 16px rgba(255, 255, 255, 0.96) !important;
+        }
+
+        html.ui-neumorphism .neu-dropdown-item {
+          border-radius: 9999px !important;
+          margin: 2px 0 !important;
+          padding-left: 1rem !important;
+          padding-right: 1rem !important;
+          transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+        }
+        html.ui-neumorphism .neu-dropdown-item:hover:not(.neu-dropdown-item-active) {
+          background-color: var(--neu-emerald-soft) !important;
+          color: #047857 !important;
+        }
+        html.ui-neumorphism .neu-dropdown-item-active {
+          background: linear-gradient(135deg, #10b981, #059669) !important;
+          color: #ffffff !important;
+          font-weight: 600 !important;
+          box-shadow: 3px 3px 8px rgba(5, 150, 105, 0.28), -2px -2px 6px rgba(255, 255, 255, 0.85) !important;
+        }
+        html.ui-neumorphism .neu-dropdown-item-active svg {
+          color: #ffffff !important;
+        }
+
+        /* Calendar Popover Days */
+        html.ui-neumorphism .neu-calendar-popup {
+          padding: 1rem !important;
+        }
+        html.ui-neumorphism .neu-calendar-day {
+          transition: all 150ms ease;
+        }
+        html.ui-neumorphism .neu-calendar-day:hover:not(.neu-calendar-day-selected) {
+          background-color: var(--neu-emerald-soft) !important;
+          color: #047857 !important;
+          box-shadow: 2px 2px 5px rgba(148, 165, 184, 0.22), -2px -2px 5px #ffffff;
+        }
+        html.ui-neumorphism .neu-calendar-day-selected {
+          background: linear-gradient(135deg, #10b981, #059669) !important;
+          color: #ffffff !important;
+          box-shadow: 3px 3px 8px rgba(5, 150, 105, 0.34), -2px -2px 6px rgba(255, 255, 255, 0.9) !important;
+        }
+
+        /* Neutral / Secondary Buttons -> Extruded crisp porcelain buttons */
         html.ui-neumorphism button.bg-white:not(.ui-preview-isolated *),
         html.ui-neumorphism button.bg-gray-100:not(.ui-preview-isolated *),
         html.ui-neumorphism button.bg-slate-100:not(.ui-preview-isolated *) {
@@ -312,50 +446,243 @@
         html.ui-neumorphism button.bg-white:not(.ui-preview-isolated *):hover,
         html.ui-neumorphism button.bg-gray-100:not(.ui-preview-isolated *):hover,
         html.ui-neumorphism button.bg-slate-100:not(.ui-preview-isolated *):hover {
-          background-color: #eef2f6 !important;
+          background-color: #ffffff !important;
         }
 
         html.ui-neumorphism button.bg-white:not(.ui-preview-isolated *):active,
         html.ui-neumorphism button.bg-gray-100:not(.ui-preview-isolated *):active,
         html.ui-neumorphism button.bg-slate-100:not(.ui-preview-isolated *):active {
-          box-shadow: inset 3px 3px 7px var(--neu-shadow-dark), inset -3px -3px 7px var(--neu-shadow-light) !important;
+          box-shadow: inset 3px 3px 7px rgba(148, 165, 184, 0.3), inset -3px -3px 7px var(--neu-shadow-light) !important;
         }
 
-        /* Primary Emerald Buttons keep original green + soft tactile depth */
+        /* Primary Emerald Buttons -> Luminous emerald tactile glow */
         html.ui-neumorphism button.bg-emerald-600:not(.ui-preview-isolated *),
         html.ui-neumorphism button.bg-emerald-500:not(.ui-preview-isolated *),
         html.ui-neumorphism button.from-emerald-500:not(.ui-preview-isolated *) {
-          box-shadow: 5px 5px 12px rgba(5, 150, 105, 0.28), -4px -4px 10px var(--neu-shadow-light) !important;
+          background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+          box-shadow: 5px 5px 13px rgba(5, 150, 105, 0.28), -4px -4px 10px var(--neu-shadow-light) !important;
+        }
+
+        html.ui-neumorphism button.bg-emerald-600:not(.ui-preview-isolated *):hover,
+        html.ui-neumorphism button.bg-emerald-500:not(.ui-preview-isolated *):hover {
+          filter: brightness(1.03);
         }
 
         html.ui-neumorphism button.bg-emerald-600:not(.ui-preview-isolated *):active,
         html.ui-neumorphism button.bg-emerald-500:not(.ui-preview-isolated *):active {
-          box-shadow: inset 3px 3px 8px rgba(6, 78, 59, 0.35), 2px 2px 6px rgba(5, 150, 105, 0.2) !important;
+          box-shadow: inset 3px 3px 8px rgba(6, 78, 59, 0.36), 2px 2px 6px rgba(5, 150, 105, 0.18) !important;
+        }
+
+        /* Secondary Colored Pill/Tag Action Buttons harmonized with Emerald/Teal */
+        html.ui-neumorphism button.bg-indigo-500:not(.ui-preview-isolated *) {
+          background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+          box-shadow: 3px 3px 9px rgba(5, 150, 105, 0.24), -2px -2px 6px var(--neu-shadow-light) !important;
+        }
+
+        /* Filter Pill Toggles in PatientList (TPT, PrEP, PEP) */
+        html.ui-neumorphism .neu-filter-pill {
+          background-color: var(--neu-surface) !important;
+          border-color: var(--neu-border) !important;
+          box-shadow: 4px 4px 9px var(--neu-shadow-dark), -4px -4px 9px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-filter-pill-active {
+          background: linear-gradient(135deg, #10b981, #059669) !important;
+          color: #ffffff !important;
+          border-color: rgba(255, 255, 255, 0.35) !important;
+          box-shadow:
+            inset 2px 2px 5px rgba(6, 78, 59, 0.22),
+            4px 4px 10px rgba(5, 150, 105, 0.28),
+            -3px -3px 8px var(--neu-shadow-light) !important;
+        }
+
+        /* PatientList Pagination Buttons */
+        html.ui-neumorphism .neu-page-btn {
+          background-color: var(--neu-surface) !important;
+          box-shadow: 3px 3px 7px rgba(148, 165, 184, 0.26), -3px -3px 7px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-page-btn:disabled {
+          box-shadow: none !important;
+        }
+        html.ui-neumorphism .neu-page-btn-active {
+          background: linear-gradient(135deg, #10b981, #059669) !important;
+          color: #ffffff !important;
+          box-shadow: 4px 4px 10px rgba(5, 150, 105, 0.32), -3px -3px 8px var(--neu-shadow-light) !important;
+        }
+
+        /* PatientDetail & Settings Top Tabs -> Tactile Porcelain Strip & Pill Tabs */
+        html.ui-neumorphism .neu-detail-tabs-wrap {
+          border-bottom: none !important;
+          background-color: var(--neu-surface-alt) !important;
+          border-radius: 1rem !important;
+          padding: 0.35rem !important;
+          box-shadow: inset 3px 3px 7px rgba(148, 165, 184, 0.28), inset -3px -3px 7px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-detail-tab {
+          border-bottom: none !important;
+          border-radius: 0.75rem !important;
+          padding-top: 0.6rem !important;
+          padding-bottom: 0.6rem !important;
+        }
+        html.ui-neumorphism .neu-detail-tab-active {
+          background-color: var(--neu-surface) !important;
+          color: #047857 !important;
+          font-weight: 600 !important;
+          box-shadow: 4px 4px 9px rgba(148, 165, 184, 0.28), -4px -4px 9px var(--neu-shadow-light) !important;
+        }
+
+        /* Settings Sub-tab Track & Export Buttons (Cohesive Emerald & Porcelain Palette) */
+        html.ui-neumorphism .neu-subtab-track {
+          background-color: var(--neu-surface-alt) !important;
+          box-shadow: inset 3px 3px 7px rgba(148, 165, 184, 0.28), inset -3px -3px 7px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-export-btn {
+          background-color: var(--neu-surface) !important;
+          color: #065f46 !important;
+          border: 1px solid var(--neu-border) !important;
+          border-radius: 0.9rem !important;
+          box-shadow: 5px 5px 12px var(--neu-shadow-dark), -5px -5px 12px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-export-btn:hover:not(:disabled) {
+          background-color: #ffffff !important;
+          color: #059669 !important;
+        }
+        html.ui-neumorphism .neu-export-btn svg {
+          color: #059669 !important;
+        }
+        html.ui-neumorphism .neu-export-btn-all {
+          background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+          color: #ffffff !important;
+          border: 1px solid rgba(255, 255, 255, 0.3) !important;
+          box-shadow: 6px 6px 14px rgba(5, 150, 105, 0.3), -4px -4px 10px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-export-btn-all:hover:not(:disabled) {
+          background: linear-gradient(135deg, #10b981 0%, #047857 100%) !important;
+          color: #ffffff !important;
+        }
+        html.ui-neumorphism .neu-export-btn-all svg {
+          color: #ffffff !important;
         }
 
         /* Selected Nav & Option Cards -> Tactile Pressed/Inset Green Feel */
         html.ui-neumorphism nav a.bg-emerald-50 {
-          background-color: var(--neu-surface) !important;
-          box-shadow: inset 3px 3px 7px var(--neu-shadow-dark), inset -3px -3px 7px var(--neu-shadow-light) !important;
+          background-color: var(--neu-emerald-soft) !important;
+          color: #047857 !important;
+          box-shadow: inset 3px 3px 7px rgba(5, 150, 105, 0.14), inset -3px -3px 7px rgba(255, 255, 255, 0.95) !important;
         }
 
         html.ui-neumorphism button.bg-emerald-50\/70:not(.ui-preview-isolated *) {
-          background-color: #e4efe9 !important;
-          border-color: rgba(16, 185, 129, 0.5) !important;
-          box-shadow: inset 4px 4px 9px rgba(145, 168, 156, 0.45), inset -4px -4px 9px rgba(255, 255, 255, 0.85) !important;
+          background-color: #ecf8f2 !important;
+          border-color: rgba(16, 185, 129, 0.48) !important;
+          box-shadow: inset 3px 3px 7px rgba(16, 185, 129, 0.16), inset -3px -3px 7px rgba(255, 255, 255, 0.96) !important;
         }
 
         /* Circular Icon Buttons in Header */
         html.ui-neumorphism header button.rounded-full {
           background-color: var(--neu-surface);
-          box-shadow: 3px 3px 7px var(--neu-shadow-dark), -3px -3px 7px var(--neu-shadow-light);
+          box-shadow: 4px 4px 9px var(--neu-shadow-dark), -4px -4px 9px var(--neu-shadow-light);
         }
 
         /* Progress Bar Tracks */
         html.ui-neumorphism .rounded-full.bg-slate-100.overflow-hidden,
         html.ui-neumorphism .rounded-full.bg-slate-200.overflow-hidden {
           background-color: var(--neu-surface-alt) !important;
-          box-shadow: inset 2px 2px 5px var(--neu-shadow-dark), inset -2px -2px 5px var(--neu-shadow-light) !important;
+          box-shadow: inset 2px 2px 5px rgba(148, 165, 184, 0.3), inset -2px -2px 5px var(--neu-shadow-light) !important;
+        }
+
+        /* === REPORTS: KPI CARDS, EARLY ART CARDS & PERFORMANCE GOAL === */
+        html.ui-neumorphism .neu-kpi-card {
+          background: linear-gradient(145deg, #f7fbfd, #edf4f7) !important;
+          border-color: var(--neu-border) !important;
+          box-shadow: 6px 6px 15px var(--neu-shadow-dark), -6px -6px 15px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-kpi-card.bg-emerald-50 {
+          background: linear-gradient(145deg, #f1fbf6, #e6f6ee) !important;
+        }
+
+        html.ui-neumorphism .neu-early-hero {
+          background: linear-gradient(145deg, #059669, #065f46) !important;
+          border: 1px solid rgba(255, 255, 255, 0.25) !important;
+          box-shadow: 8px 8px 20px rgba(5, 150, 105, 0.32), -6px -6px 16px var(--neu-shadow-light) !important;
+        }
+
+        html.ui-neumorphism .neu-early-card {
+          background-color: var(--neu-surface) !important;
+          border-color: var(--neu-border) !important;
+          box-shadow: 6px 6px 15px var(--neu-shadow-dark), -6px -6px 15px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-early-card:hover {
+          background-color: #ffffff !important;
+        }
+
+        html.ui-neumorphism .neu-perf-goal {
+          background: linear-gradient(145deg, #10b981 0%, #059669 100%) !important;
+          border: 1px solid rgba(255, 255, 255, 0.35) !important;
+          box-shadow: 9px 9px 22px rgba(5, 150, 105, 0.32), -7px -7px 18px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-perf-track {
+          background-color: rgba(6, 78, 59, 0.34) !important;
+          box-shadow: inset 2px 2px 5px rgba(6, 78, 59, 0.45), inset -1px -1px 3px rgba(167, 243, 208, 0.25) !important;
+        }
+
+        /* === REPORTS: CHARTS & GRAPHS (DONUT DIALS, LINE CHARTS, TOOLTIPS, LEGENDS) === */
+        html.ui-neumorphism .neu-donut-wrap {
+          border-radius: 9999px;
+          background: var(--neu-surface);
+          padding: 4px;
+          box-shadow:
+            8px 8px 18px var(--neu-shadow-dark),
+            -8px -8px 18px var(--neu-shadow-light),
+            inset 2px 2px 6px rgba(148, 165, 184, 0.18),
+            inset -2px -2px 6px var(--neu-shadow-light);
+        }
+        html.ui-neumorphism .neu-donut-hub {
+          background: var(--neu-surface);
+          width: 5rem;
+          height: 5rem;
+          border-radius: 9999px;
+          margin: auto;
+          box-shadow:
+            5px 5px 12px rgba(148, 165, 184, 0.3),
+            -5px -5px 12px var(--neu-shadow-light);
+          border: 1px solid rgba(255, 255, 255, 0.92);
+        }
+        html.ui-neumorphism .neu-donut-legend-btn {
+          background-color: var(--neu-surface) !important;
+          border: 1px solid var(--neu-border);
+          border-radius: 0.75rem !important;
+          padding: 0.45rem 0.75rem !important;
+          box-shadow: 3px 3px 8px rgba(148, 165, 184, 0.22), -3px -3px 8px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-donut-legend-btn:hover {
+          background-color: #ffffff !important;
+        }
+
+        html.ui-neumorphism .neu-chart-well {
+          background-color: var(--neu-surface-alt) !important;
+          border-radius: 1.15rem !important;
+          padding: 0.75rem 0.75rem 0.25rem 0.5rem !important;
+          border: 1px solid rgba(255, 255, 255, 0.85) !important;
+          box-shadow: inset 4px 4px 10px rgba(148, 165, 184, 0.28), inset -4px -4px 10px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-chart-grid-line {
+          stroke: rgba(148, 165, 184, 0.32) !important;
+        }
+        html.ui-neumorphism .neu-chart-tooltip {
+          background-color: var(--neu-surface-modal) !important;
+          border: 1px solid rgba(255, 255, 255, 0.95) !important;
+          border-radius: 0.9rem !important;
+          box-shadow: 8px 10px 22px rgba(148, 165, 184, 0.36), -4px -4px 12px rgba(255, 255, 255, 0.96) !important;
+        }
+        html.ui-neumorphism .neu-chart-pill {
+          box-shadow: 3px 3px 8px rgba(148, 165, 184, 0.26), -3px -3px 8px var(--neu-shadow-light) !important;
+        }
+        html.ui-neumorphism .neu-chart-pill.is-off {
+          background-color: var(--neu-surface) !important;
+          border-color: var(--neu-border) !important;
+          color: #64748b !important;
+        }
+        html.ui-neumorphism .neu-chart-pill.is-active {
+          box-shadow: 4px 4px 10px rgba(5, 150, 105, 0.22), -3px -3px 8px var(--neu-shadow-light) !important;
         }
 
         /* Table Header & Row Hover */
@@ -365,7 +692,7 @@
         }
 
         html.ui-neumorphism tbody tr:hover {
-          background-color: rgba(255, 255, 255, 0.45) !important;
+          background-color: rgba(255, 255, 255, 0.78) !important;
         }
 
         html.ui-neumorphism .text-gray-400,
@@ -375,25 +702,25 @@
 
         /* Isolated UI Preview Thumbnails (unaffected by global theme toggle) */
         .ui-preview-neu-canvas {
-          background-color: #e8ecf1;
+          background-color: #eef3f6;
         }
         .ui-preview-neu-card {
-          background-color: #e8ecf1;
-          border: 1px solid rgba(255, 255, 255, 0.65);
-          box-shadow: 6px 6px 14px rgba(163, 177, 198, 0.56), -6px -6px 14px rgba(255, 255, 255, 0.92);
+          background-color: #f5f9fb;
+          border: 1px solid rgba(255, 255, 255, 0.92);
+          box-shadow: 6px 6px 14px rgba(148, 165, 184, 0.34), -6px -6px 14px rgba(255, 255, 255, 0.98);
         }
         .ui-preview-neu-inset {
-          background-color: #e1e6ec;
-          box-shadow: inset 3px 3px 6px rgba(163, 177, 198, 0.55), inset -3px -3px 6px rgba(255, 255, 255, 0.9);
+          background-color: #e6edf2;
+          box-shadow: inset 3px 3px 6px rgba(148, 165, 184, 0.28), inset -3px -3px 6px rgba(255, 255, 255, 0.98);
         }
         .ui-preview-neu-btn {
-          background-color: #e8ecf1;
-          border: 1px solid rgba(255, 255, 255, 0.65);
-          box-shadow: 3px 3px 7px rgba(163, 177, 198, 0.52), -3px -3px 7px rgba(255, 255, 255, 0.9);
+          background-color: #f5f9fb;
+          border: 1px solid rgba(255, 255, 255, 0.92);
+          box-shadow: 3px 3px 7px rgba(148, 165, 184, 0.28), -3px -3px 7px rgba(255, 255, 255, 0.98);
         }
         .ui-preview-neu-cta {
-          background-color: #059669;
-          box-shadow: 4px 4px 9px rgba(5, 150, 105, 0.3), -3px -3px 7px rgba(255, 255, 255, 0.85);
+          background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+          box-shadow: 4px 4px 10px rgba(5, 150, 105, 0.28), -3px -3px 7px rgba(255, 255, 255, 0.94);
         }
       }
 

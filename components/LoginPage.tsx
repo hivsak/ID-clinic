@@ -114,7 +114,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
 
       <div className="max-w-md w-full bg-white/80 backdrop-blur-xl p-8 sm:p-10 rounded-3xl shadow-2xl border border-white/50 relative z-10 transition-all duration-500 ease-in-out hover:shadow-emerald-500/10">
         <div className="text-center mb-8">
-           <div className="mx-auto h-20 w-20 bg-gradient-to-br from-emerald-400 to-emerald-600 rounded-2xl shadow-lg flex items-center justify-center transform hover:rotate-6 hover:scale-110 transition-all duration-300 ease-out">
+           <div className="neu-id-logo-lg mx-auto h-20 w-20 bg-gradient-to-br from-emerald-400 to-emerald-600 rounded-2xl shadow-lg flex items-center justify-center transform hover:rotate-6 hover:scale-110 transition-all duration-300 ease-out">
                 <span className="text-white text-3xl font-bold tracking-tight">ID</span>
            </div>
           <h2 className="mt-6 text-3xl font-extrabold text-slate-800 tracking-tight">

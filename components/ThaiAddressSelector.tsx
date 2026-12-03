@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { labelClass } from './utils';
 import { ChevronDownIcon } from './icons';
+import { SquareGridLoader } from './SquareGridLoader';
 
 interface ThaiAddressSource {
     district: string; // Tambon
@@ -292,10 +293,25 @@ export const ThaiAddressSelector: React.FC<ThaiAddressSelectorProps> = ({ subdis
 
     if (isLoading) {
         return (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-pulse">
-                <div><label className={labelClass}>จังหวัด</label><div className="h-10 bg-gray-200 rounded mt-1"></div></div>
-                <div><label className={labelClass}>อำเภอ</label><div className="h-10 bg-gray-200 rounded mt-1"></div></div>
-                <div><label className={labelClass}>ตำบล</label><div className="h-10 bg-gray-200 rounded mt-1"></div></div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                    <label className={labelClass}>จังหวัด</label>
+                    <div className="h-10 bg-slate-100 rounded border border-slate-200 mt-1 flex items-center justify-center">
+                        <SquareGridLoader size="xs" className="text-emerald-500" />
+                    </div>
+                </div>
+                <div>
+                    <label className={labelClass}>อำเภอ</label>
+                    <div className="h-10 bg-slate-100 rounded border border-slate-200 mt-1 flex items-center justify-center">
+                        <SquareGridLoader size="xs" className="text-emerald-500" />
+                    </div>
+                </div>
+                <div>
+                    <label className={labelClass}>ตำบล</label>
+                    <div className="h-10 bg-slate-100 rounded border border-slate-200 mt-1 flex items-center justify-center">
+                        <SquareGridLoader size="xs" className="text-emerald-500" />
+                    </div>
+                </div>
             </div>
         );
     }

@@ -7,6 +7,7 @@ import {
     ArtChangeIcon, MissedMedsIcon, InfectionIcon, ArtStartIcon, DiagnosisIcon, 
     ProphylaxisIcon, LabResultIcon, OtherIcon, PlusIcon, EditIcon, TrashIcon, DownloadIcon, PrinterIcon
 } from '../icons';
+import { SquareGridLoader } from '../SquareGridLoader';
 import {
     inputClass,
     labelClass,
@@ -1586,7 +1587,11 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                                 disabled={isExportingPdf}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 disabled:opacity-60 disabled:cursor-wait transition-colors"
                             >
-                                <DownloadIcon className="w-3.5 h-3.5" />
+                                {isExportingPdf ? (
+                                    <SquareGridLoader size="xs" className="text-emerald-700" />
+                                ) : (
+                                    <DownloadIcon className="w-3.5 h-3.5" />
+                                )}
                                 <span>{isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'}</span>
                             </button>
                             <button

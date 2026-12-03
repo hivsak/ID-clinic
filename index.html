@@ -65,6 +65,28 @@
       .animation-delay-200 { animation-delay: 200ms; }
       .animation-delay-300 { animation-delay: 300ms; }
       .animation-delay-400 { animation-delay: 400ms; }
+
+      @keyframes squareGridWave {
+        0%, 100% {
+          transform: scale(0.52);
+          opacity: 0.24;
+        }
+        45% {
+          transform: scale(1);
+          opacity: 1;
+        }
+      }
+
+      .square-grid-cell {
+        animation: squareGridWave 1.3s ease-in-out infinite;
+        will-change: transform, opacity;
+      }
+
+      .sq-wave-0 { animation-delay: 0ms; }
+      .sq-wave-1 { animation-delay: 120ms; }
+      .sq-wave-2 { animation-delay: 240ms; }
+      .sq-wave-3 { animation-delay: 360ms; }
+      .sq-wave-4 { animation-delay: 480ms; }
       
       /* Smooth Scrollbar */
       ::-webkit-scrollbar {

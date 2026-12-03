@@ -10,6 +10,7 @@ import { Settings } from './components/Settings';
 import { LoginPage } from './components/LoginPage';
 import { Patient, PatientStatus } from './types';
 import { BellIcon } from './components/icons';
+import { SquareGridLoader } from './components/SquareGridLoader';
 import { getPatients, createPatient, updatePatient, getPatientById, deletePatient } from './services/patientService';
 import { login } from './services/authService';
 
@@ -251,7 +252,7 @@ const App: React.FC = () => {
 
   const renderContent = () => {
     if (isLoading && patients.length === 0 && view !== 'detail') {
-        return <div className="flex justify-center items-center h-64"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div></div>;
+        return <div className="flex justify-center items-center h-64"><SquareGridLoader size="lg" className="text-emerald-600" /></div>;
     }
 
     if (view === 'detail' && selectedPatient) {

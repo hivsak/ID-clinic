@@ -10,6 +10,7 @@ import {
   XIcon,
 } from './icons';
 import { ThaiAddressSelector } from './ThaiAddressSelector';
+import { SquareGridLoader } from './SquareGridLoader';
 import { DateInput } from './DateInput';
 import { formatThaiCitizenId, inputClass, labelClass } from './utils';
 import {
@@ -630,7 +631,11 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   disabled={isReadingCard}
                   className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 shadow-sm disabled:opacity-60 shrink-0"
                 >
-                  <SmartCardIcon className="w-4 h-4" />
+                  {isReadingCard ? (
+                    <SquareGridLoader size="xs" className="text-white" />
+                  ) : (
+                    <SmartCardIcon className="w-4 h-4" />
+                  )}
                   {isReadingCard ? 'กำลังอ่านบัตร...' : 'อ่านข้อมูลจากบัตรที่เสียบอยู่'}
                 </button>
               </div>
@@ -740,8 +745,9 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   </div>
                 </div>
                 {isCameraStarting && (
-                  <div className="absolute inset-0 bg-slate-950/70 flex items-center justify-center text-white text-sm">
-                    กำลังเปิดกล้อง...
+                  <div className="absolute inset-0 bg-slate-950/70 flex flex-col items-center justify-center gap-3 text-white text-sm">
+                    <SquareGridLoader size="md" className="text-emerald-400" />
+                    <span>กำลังเปิดกล้อง...</span>
                   </div>
                 )}
               </div>
@@ -832,7 +838,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                         ) : null}
                         {isExtracting && (
                           <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-5 text-center">
-                            <div className="w-9 h-9 border-3 border-emerald-400 border-t-transparent rounded-full animate-spin mb-3" />
+                            <SquareGridLoader size="md" className="text-emerald-400 mb-3" />
                             <p className="text-sm font-semibold">
                               {ocrStatusText || 'กำลังอ่านข้อความจากภาพบัตร...'}
                             </p>

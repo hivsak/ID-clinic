@@ -252,7 +252,7 @@ const App: React.FC = () => {
 
   const renderContent = () => {
     if (isLoading && patients.length === 0 && view !== 'detail') {
-        return <div className="flex justify-center items-center h-64"><SquareGridLoader size="lg" className="text-emerald-600" /></div>;
+        return <div className="flex justify-center items-center w-full min-h-[calc(100vh-8rem)]"><SquareGridLoader size="lg" className="text-emerald-600" /></div>;
     }
 
     if (view === 'detail' && selectedPatient) {

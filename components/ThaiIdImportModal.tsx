@@ -631,11 +631,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   disabled={isReadingCard}
                   className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 shadow-sm disabled:opacity-60 shrink-0"
                 >
-                  {isReadingCard ? (
-                    <SquareGridLoader size="xs" className="text-white" />
-                  ) : (
-                    <SmartCardIcon className="w-4 h-4" />
-                  )}
+                  <SmartCardIcon className="w-4 h-4" />
                   {isReadingCard ? 'กำลังอ่านบัตร...' : 'อ่านข้อมูลจากบัตรที่เสียบอยู่'}
                 </button>
               </div>
@@ -745,9 +741,8 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   </div>
                 </div>
                 {isCameraStarting && (
-                  <div className="absolute inset-0 bg-slate-950/70 flex flex-col items-center justify-center gap-3 text-white text-sm">
-                    <SquareGridLoader size="md" className="text-emerald-400" />
-                    <span>กำลังเปิดกล้อง...</span>
+                  <div className="absolute inset-0 bg-slate-950/70 flex items-center justify-center text-white text-sm">
+                    กำลังเปิดกล้อง...
                   </div>
                 )}
               </div>

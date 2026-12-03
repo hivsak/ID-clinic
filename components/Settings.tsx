@@ -2,13 +2,21 @@
 import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { getPatients } from '../services/patientService';
-import { DownloadIcon } from './icons';
+import { DownloadIcon, SettingsIcon } from './icons';
 import { SquareGridLoader } from './SquareGridLoader';
+import {
+    LOADING_ANIMATION_OPTIONS,
+    useLoadingAnimationPreference,
+} from '../services/loadingPreference';
 import { calculateAge, determineHbvStatus, determineHcvStatus } from './utils';
 import { MedicalEventType, Patient } from '../types';
 import { DateInput } from './DateInput';
 
+type SettingsTab = 'EXPORT' | 'PROGRAM';
+
 export const Settings: React.FC = () => {
+    const [activeTab, setActiveTab] = useState<SettingsTab>('EXPORT');
+    const [loadingAnimation, setLoadingAnimation] = useLoadingAnimationPreference();
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [loadingType, setLoadingType] = useState<string | null>(null);
@@ -291,66 +299,163 @@ export const Settings: React.FC = () => {
             className={`flex items-center justify-center px-4 py-3 text-sm font-medium text-white rounded-lg shadow-sm transition-all ${colorClass} ${loadingType ? 'opacity-50 cursor-not-allowed' : 'hover:shadow-md hover:scale-[1.02] active:scale-95'}`}
         >
             {loadingType === type ? (
-                <SquareGridLoader size="xs" className="text-white mr-2" />
+                <SquareGridLoader size="xs" className="text-white -ml-1 mr-2" />
             ) : <DownloadIcon className="mr-2 h-5 w-5" />}
             {label}
         </button>
     );
 
+    const currentOption = LOADING_ANIMATION_OPTIONS.find((opt) => opt.id === loadingAnimation);
+
     return (
         <div className="p-6 md:p-8">
-            <h1 className="text-2xl font-bold text-gray-800 mb-6">การตั้งค่า (Settings)</h1>
-            
-            <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                <h2 className="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-                    <DownloadIcon className="text-emerald-600" />
+            <h1 className="text-2xl font-bold text-gray-800 mb-5">การตั้งค่า (Settings)</h1>
+
+            <div className="flex flex-wrap gap-2 border-b border-gray-200 mb-6">
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('EXPORT')}
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                        activeTab === 'EXPORT'
+                            ? 'border-emerald-600 text-emerald-700 bg-emerald-50/50 rounded-t-lg'
+                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    }`}
+                >
+                    <DownloadIcon className="h-4 w-4" />
                     ส่งออกข้อมูล (Export Data)
-                </h2>
-                <p className="text-sm text-gray-500 mb-6">
-                    ดาวน์โหลดข้อมูลผู้ป่วยและประวัติการรักษาเป็นไฟล์ Excel (.xlsx) ตามหมวดหมู่ที่ต้องการ
-                    <br/>
-                    <span className="text-xs text-gray-400">* ข้อมูลจะถูกกรองตามวันที่ที่กำหนด (ถ้ามี)</span>
-                </p>
-                
-                <div className="grid grid-cols-2 gap-4 mb-6 max-w-2xl">
-                    <div className="col-span-1">
-                        <label className="block text-sm font-medium text-gray-700 mb-1">ตั้งแต่วันที่ (Start)</label>
-                        <DateInput 
-                            value={startDate} 
-                            onChange={(e) => setStartDate(e.target.value)} 
-                        />
-                    </div>
-                    <div className="col-span-1">
-                        <label className="block text-sm font-medium text-gray-700 mb-1">ถึงวันที่ (End)</label>
-                        <DateInput 
-                            value={endDate} 
-                            onChange={(e) => setEndDate(e.target.value)} 
-                        />
-                    </div>
-                </div>
-
-                <div className="flex justify-start gap-4 items-center mb-6">
-                    {(startDate || endDate) && (
-                        <button 
-                            onClick={() => { setStartDate(''); setEndDate(''); }}
-                            className="text-sm text-gray-500 hover:text-gray-700 underline"
-                        >
-                            ล้างวันที่ (Clear Dates)
-                        </button>
-                    )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mt-6 pt-6 border-t">
-                    <ExportButton label="ข้อมูลทั้งหมด (All)" type="ALL" colorClass="bg-gray-800 hover:bg-gray-900" />
-                    <ExportButton label="เฉพาะผู้ป่วย HIV" type="HIV" colorClass="bg-blue-600 hover:bg-blue-700" />
-                    <ExportButton label="เฉพาะผู้ป่วย HBV" type="HBV" colorClass="bg-emerald-600 hover:bg-emerald-700" />
-                    <ExportButton label="เฉพาะผู้ป่วย HCV" type="HCV" colorClass="bg-orange-500 hover:bg-orange-600" />
-                    <ExportButton label="เฉพาะผู้ป่วย TPT" type="TPT" colorClass="bg-amber-500 hover:bg-amber-600" />
-                    <ExportButton label="เฉพาะผู้ป่วย STD" type="STD" colorClass="bg-rose-500 hover:bg-rose-600" />
-                    <ExportButton label="เฉพาะผู้ป่วย PrEP" type="PrEP" colorClass="bg-indigo-600 hover:bg-indigo-700" />
-                    <ExportButton label="เฉพาะผู้ป่วย PEP" type="PEP" colorClass="bg-purple-600 hover:bg-purple-700" />
-                </div>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('PROGRAM')}
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                        activeTab === 'PROGRAM'
+                            ? 'border-emerald-600 text-emerald-700 bg-emerald-50/50 rounded-t-lg'
+                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    }`}
+                >
+                    <SettingsIcon className="h-4 w-4" />
+                    ตั้งค่าโปรแกรม
+                </button>
             </div>
+
+            {activeTab === 'EXPORT' && (
+                <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                    <h2 className="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                        <DownloadIcon className="text-emerald-600" />
+                        ส่งออกข้อมูล (Export Data)
+                    </h2>
+                    <p className="text-sm text-gray-500 mb-6">
+                        ดาวน์โหลดข้อมูลผู้ป่วยและประวัติการรักษาเป็นไฟล์ Excel (.xlsx) ตามหมวดหมู่ที่ต้องการ
+                        <br/>
+                        <span className="text-xs text-gray-400">* ข้อมูลจะถูกกรองตามวันที่ที่กำหนด (ถ้ามี)</span>
+                    </p>
+                    
+                    <div className="grid grid-cols-2 gap-4 mb-6 max-w-2xl">
+                        <div className="col-span-1">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">ตั้งแต่วันที่ (Start)</label>
+                            <DateInput 
+                                value={startDate} 
+                                onChange={(e) => setStartDate(e.target.value)} 
+                            />
+                        </div>
+                        <div className="col-span-1">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">ถึงวันที่ (End)</label>
+                            <DateInput 
+                                value={endDate} 
+                                onChange={(e) => setEndDate(e.target.value)} 
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex justify-start gap-4 items-center mb-6">
+                        {(startDate || endDate) && (
+                            <button 
+                                onClick={() => { setStartDate(''); setEndDate(''); }}
+                                className="text-sm text-gray-500 hover:text-gray-700 underline"
+                            >
+                                ล้างวันที่ (Clear Dates)
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mt-6 pt-6 border-t">
+                        <ExportButton label="ข้อมูลทั้งหมด (All)" type="ALL" colorClass="bg-gray-800 hover:bg-gray-900" />
+                        <ExportButton label="เฉพาะผู้ป่วย HIV" type="HIV" colorClass="bg-blue-600 hover:bg-blue-700" />
+                        <ExportButton label="เฉพาะผู้ป่วย HBV" type="HBV" colorClass="bg-emerald-600 hover:bg-emerald-700" />
+                        <ExportButton label="เฉพาะผู้ป่วย HCV" type="HCV" colorClass="bg-orange-500 hover:bg-orange-600" />
+                        <ExportButton label="เฉพาะผู้ป่วย TPT" type="TPT" colorClass="bg-amber-500 hover:bg-amber-600" />
+                        <ExportButton label="เฉพาะผู้ป่วย STD" type="STD" colorClass="bg-rose-500 hover:bg-rose-600" />
+                        <ExportButton label="เฉพาะผู้ป่วย PrEP" type="PrEP" colorClass="bg-indigo-600 hover:bg-indigo-700" />
+                        <ExportButton label="เฉพาะผู้ป่วย PEP" type="PEP" colorClass="bg-purple-600 hover:bg-purple-700" />
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'PROGRAM' && (
+                <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 mb-6 border-b border-gray-100">
+                        <div>
+                            <h2 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
+                                <SettingsIcon className="text-emerald-600" />
+                                ตั้งค่า Loading Animation
+                            </h2>
+                            <p className="text-sm text-gray-500 mt-1">
+                                เลือกรูปแบบแอนิเมชันขณะโหลดข้อมูลภายในโปรแกรม ตัวอย่างด้านล่างแสดงรูปแบบจริงเมื่อใช้งาน
+                            </p>
+                        </div>
+                        <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 shrink-0">
+                            <SquareGridLoader size="sm" variant={loadingAnimation} className="text-emerald-600" />
+                            <div className="text-left">
+                                <div className="text-[11px] text-emerald-700/80 leading-tight">กำลังใช้งาน</div>
+                                <div className="text-sm font-semibold text-emerald-800 leading-tight">
+                                    {currentOption?.name}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+                        {LOADING_ANIMATION_OPTIONS.map((option) => {
+                            const isSelected = loadingAnimation === option.id;
+                            return (
+                                <button
+                                    key={option.id}
+                                    type="button"
+                                    onClick={() => setLoadingAnimation(option.id)}
+                                    aria-pressed={isSelected}
+                                    className={`relative flex flex-col items-center justify-between p-4 rounded-xl border text-center transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                                        isSelected
+                                            ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-500/20 shadow-sm'
+                                            : 'border-gray-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/20 hover:shadow-sm'
+                                    }`}
+                                >
+                                    {isSelected && (
+                                        <span
+                                            aria-hidden="true"
+                                            className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-emerald-600"
+                                        />
+                                    )}
+                                    <div className="h-14 w-full flex items-center justify-center">
+                                        <SquareGridLoader
+                                            size="md"
+                                            variant={option.id}
+                                            className="text-emerald-600"
+                                            label={option.name}
+                                        />
+                                    </div>
+                                    <span
+                                        className={`mt-2 text-xs sm:text-sm font-medium leading-snug ${
+                                            isSelected ? 'text-emerald-800' : 'text-gray-700'
+                                        }`}
+                                    >
+                                        {option.name}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

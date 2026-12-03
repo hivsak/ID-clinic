@@ -10,7 +10,6 @@ import {
   HcvTest,
 } from '../../types';
 import { BeakerIcon, DownloadIcon, EditIcon, PrinterIcon, TrashIcon } from '../icons';
-import { SquareGridLoader } from '../SquareGridLoader';
 import {
   calculateAge,
   calculatePatientStatus,
@@ -1633,11 +1632,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
               disabled={isExportingPdf}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 disabled:opacity-60 disabled:cursor-wait transition-colors"
             >
-              {isExportingPdf ? (
-                <SquareGridLoader size="xs" className="text-emerald-700" />
-              ) : (
-                <DownloadIcon className="w-3.5 h-3.5" />
-              )}
+              <DownloadIcon className="w-3.5 h-3.5" />
               <span>{isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'}</span>
             </button>
             <button

@@ -14,6 +14,7 @@ import { SquareGridLoader } from './components/SquareGridLoader';
 import { getPatients, createPatient, updatePatient, getPatientById, deletePatient } from './services/patientService';
 import { login } from './services/authService';
 import { syncLoadingAnimationPreference } from './services/loadingPreference';
+import { applyUiThemeToDocument, getUiThemePreference, syncUiThemePreference } from './services/uiPreference';
 
 type View = 'dashboard' | 'list' | 'detail' | 'form' | 'reports' | 'settings';
 
@@ -86,7 +87,9 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    applyUiThemeToDocument(getUiThemePreference());
     void syncLoadingAnimationPreference();
+    void syncUiThemePreference();
     // Check for existing session
     const storedLogin = localStorage.getItem('idClinic_isLoggedIn');
     if (storedLogin === 'true') {
@@ -137,6 +140,7 @@ const App: React.FC = () => {
           setIsLoggedIn(true);
           localStorage.setItem('idClinic_isLoggedIn', 'true');
           void syncLoadingAnimationPreference();
+          void syncUiThemePreference();
           fetchPatients();
           setView('dashboard');
       } else {

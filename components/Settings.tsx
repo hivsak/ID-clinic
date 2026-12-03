@@ -80,6 +80,63 @@ const UiThemePreview: React.FC<{ theme: UiThemeType; compact?: boolean }> = ({
         );
     }
 
+    if (theme === 'glassmorphism') {
+        return (
+            <div
+                className={`ui-preview-isolated ui-preview-glass-canvas w-full rounded-xl border border-teal-900/15 text-left select-none overflow-hidden ${
+                    compact ? 'p-3' : 'p-4'
+                }`}
+            >
+                <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="ui-preview-glass-nav inline-flex items-center gap-1 rounded-full p-0.5">
+                            <span className="px-2 py-0.5 rounded-full bg-white text-[9px] font-bold text-teal-950 shadow-sm">
+                                Overview
+                            </span>
+                            <span className="px-1.5 py-0.5 text-[9px] text-white/85">
+                                Patients
+                            </span>
+                        </div>
+                        <span className="ui-preview-glass-chip px-2 py-0.5 rounded-full text-[9px] font-semibold text-white">
+                            80% Active
+                        </span>
+                    </div>
+
+                    <div className="ui-preview-glass-frosted rounded-xl p-2 flex items-center justify-between">
+                        <div>
+                            <div className="text-[9px] text-teal-100/80">Total Cases</div>
+                            <div className="text-xs font-bold text-white leading-tight">1,480</div>
+                        </div>
+                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/30 border border-emerald-300/40 text-[8px] font-semibold text-emerald-100">
+                            +8.2%
+                        </span>
+                    </div>
+
+                    <div className="ui-preview-glass-card rounded-xl p-2.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                                <span className="w-5 h-5 rounded-lg bg-teal-50 border border-teal-200/70 flex items-center justify-center">
+                                    <span className="w-2 h-2 rounded-full bg-teal-600" />
+                                </span>
+                                <span className="text-[10px] font-bold text-slate-800">Glassmorphism</span>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-teal-950 text-[9px] font-semibold text-white">
+                                Day
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden flex">
+                                <div className="w-2/3 bg-teal-600 rounded-full" />
+                                <div className="w-1/6 bg-purple-400 rounded-full ml-0.5" />
+                            </div>
+                            <span className="text-[9px] font-bold text-teal-800">80%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div
             className={`ui-preview-isolated bg-slate-50 w-full rounded-xl border border-slate-200 text-left select-none ${
@@ -710,7 +767,7 @@ export const Settings: React.FC = () => {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl">
                                 {UI_THEME_OPTIONS.map((option) => {
                                     const isSelected = uiTheme === option.id;
                                     return (

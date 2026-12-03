@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isDbConfigured, pool } from './db';
 
-export type UiThemeType = 'original' | 'neumorphism';
+export type UiThemeType = 'original' | 'neumorphism' | 'glassmorphism';
 
 export interface UiThemeOption {
   id: UiThemeType;
@@ -19,6 +19,11 @@ export const UI_THEME_OPTIONS: UiThemeOption[] = [
     id: 'neumorphism',
     name: 'Neumorphism UI',
     subtitle: 'การ์ดและปุ่มแบบนูน-ยุบมีมิติ (คงสีเขียวเดิม)',
+  },
+  {
+    id: 'glassmorphism',
+    name: 'Glassmorphism UI',
+    subtitle: 'กระจกโปร่งแสง ไล่เฉดฟ้าอมเขียว-ขาวนวล แบบ Hospital OS',
   },
 ];
 
@@ -55,6 +60,7 @@ const ensureAppSettingsTable = async (): Promise<void> => {
 export const applyUiThemeToDocument = (theme: UiThemeType): void => {
   if (typeof document === 'undefined') return;
   document.documentElement.classList.toggle('ui-neumorphism', theme === 'neumorphism');
+  document.documentElement.classList.toggle('ui-glassmorphism', theme === 'glassmorphism');
 };
 
 const writeLocalCache = (theme: UiThemeType): void => {

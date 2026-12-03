@@ -130,6 +130,7 @@ const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.
 const GENERAL_LABELS = ['HIV', 'HBV', 'TPT', 'PrEP', 'PEP'];
 const GENERAL_COLORS = { HIV: '#3b82f6', HBV: '#10b981', TPT: '#f97316', PrEP: '#6366f1', PEP: '#a855f7' };
 const GENERAL_COLORS_NEU = { HIV: '#0284c7', HBV: '#059669', TPT: '#f59e0b', PrEP: '#0d9488', PEP: '#6366f1' };
+const GENERAL_COLORS_GLASS = { HIV: '#0f766e', HBV: '#06b6d4', TPT: '#f59e0b', PrEP: '#a855f7', PEP: '#f43f5e' };
 const SYPHILIS_SUBTYPES = ['Primary Syphilis', 'Secondary Syphilis', 'Early Syphilis', 'Late Latent Syphilis', 'Neuro Syphilis', 'Cardiovascular Syphilis', 'Congenital Syphilis', 'Syphilis (ไม่ทราบ)'];
 const TB_SUBTYPES = ["Disemminated TB", "TB lung", "TB larynx", "TB lymphadinitis", "TB pleuritis", "TB pericarditis", "TB peritonitis", "Tb colitis", "TB meningitis", "Tuberculoma", "TB spine", "TB arthritis", "TB endophthalmitis", "TB Liver abscess", "TB splenic abscess", "TB muscle abscess", "TB Nephritis"];
 const STD_COLORS = ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#10b981', '#06b6d4', '#3b82f6', '#6366f1', '#8b5cf6', '#d946ef', '#f43f5e', '#881337'];
@@ -137,7 +138,12 @@ const STD_COLORS = ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#10b981', '#06b
 // --- General Trend Chart ---
 const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
     const [uiTheme] = useUiThemePreference();
-    const chartColors = uiTheme === 'neumorphism' ? GENERAL_COLORS_NEU : GENERAL_COLORS;
+    const chartColors =
+        uiTheme === 'glassmorphism'
+            ? GENERAL_COLORS_GLASS
+            : uiTheme === 'neumorphism'
+            ? GENERAL_COLORS_NEU
+            : GENERAL_COLORS;
     const dotStroke = uiTheme === 'neumorphism' ? '#f5f9fb' : 'white';
     const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
     const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
@@ -270,8 +276,8 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
                     );
                 })}
                 {THAI_MONTHS.map((m, i) => <text key={m} x={getX(i)} y={svgHeight - 10} textAnchor="middle" fill="#6b7280">{m}</text>)}
-                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <path key={cat} d={getPath(cat)} fill="none" stroke={chartColors[cat as keyof typeof chartColors]} strokeWidth={uiTheme === 'neumorphism' ? '2.5' : '2'} strokeLinecap="round" strokeLinejoin="round" className="transition-all duration-300" />)}
-                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <g key={`dots-${cat}`}>{monthlyData.map((d, i) => d.counts[cat] && <circle key={i} cx={getX(i)} cy={getY(d.counts[cat])} r={uiTheme === 'neumorphism' ? '3.5' : '3'} fill={chartColors[cat as keyof typeof chartColors]} stroke={dotStroke} strokeWidth={uiTheme === 'neumorphism' ? '1.5' : '1'} />)}</g>)}
+                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <path key={cat} d={getPath(cat)} fill="none" stroke={chartColors[cat as keyof typeof chartColors]} strokeWidth={uiTheme !== 'original' ? '2.5' : '2'} strokeLinecap="round" strokeLinejoin="round" className="transition-all duration-300" />)}
+                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <g key={`dots-${cat}`}>{monthlyData.map((d, i) => d.counts[cat] && <circle key={i} cx={getX(i)} cy={getY(d.counts[cat])} r={uiTheme !== 'original' ? '3.5' : '3'} fill={chartColors[cat as keyof typeof chartColors]} stroke={dotStroke} strokeWidth={uiTheme !== 'original' ? '1.5' : '1'} />)}</g>)}
                 {monthlyData.map((_, i) => <rect key={`overlay-${i}`} x={getX(i) - (chartWidth / 22)} y={padding.top} width={chartWidth / 11} height={chartHeight} fill="transparent" className="cursor-pointer hover:bg-gray-500 hover:bg-opacity-5 transition-colors" onMouseEnter={() => setHoveredMonth(i)} onMouseLeave={() => setHoveredMonth(null)} />)}
                 </svg>
             </div>
@@ -760,9 +766,9 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
     const achievementRate = adjustedDenominator > 0 ? ((stats.earlyArt.groups.early.length / adjustedDenominator) * 100).toFixed(0) : 0;
 
     const earlyArtChartData = [
-        { label: 'ภายใน 7 วัน (Early)', count: stats.earlyArt.groups.early.length, color: uiTheme === 'neumorphism' ? '#059669' : '#10b981', id: 'early' },
-        { label: 'เกิน 7 วัน (มี OIs)', count: stats.earlyArt.groups.lateWithOi.length, color: uiTheme === 'neumorphism' ? '#f59e0b' : '#f97316', id: 'lateWithOi' },
-        { label: 'เกิน 7 วัน (Late จริง)', count: stats.earlyArt.groups.lateTrue.length, color: '#ef4444', id: 'lateTrue' },
+        { label: 'ภายใน 7 วัน (Early)', count: stats.earlyArt.groups.early.length, color: uiTheme === 'glassmorphism' ? '#0d9488' : uiTheme === 'neumorphism' ? '#059669' : '#10b981', id: 'early' },
+        { label: 'เกิน 7 วัน (มี OIs)', count: stats.earlyArt.groups.lateWithOi.length, color: uiTheme === 'glassmorphism' ? '#c084fc' : uiTheme === 'neumorphism' ? '#f59e0b' : '#f97316', id: 'lateWithOi' },
+        { label: 'เกิน 7 วัน (Late จริง)', count: stats.earlyArt.groups.lateTrue.length, color: uiTheme === 'glassmorphism' ? '#f43f5e' : '#ef4444', id: 'lateTrue' },
         { label: 'เริ่มรักษาที่อื่น (Elsewhere)', count: stats.earlyArt.groups.elsewhere.length, color: '#94a3b8', id: 'elsewhere' },
     ];
 
@@ -904,10 +910,10 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                     <DonutChart 
                         data={[
                             { label: 'รอตรวจเพิ่ม', count: stats.hcv.waitForTest, color: '#fbbf24', id: 'hcv_รอการตรวจเพิ่มเติม' }, 
-                            { label: 'หายเอง', count: stats.hcv.clearedSpontaneously, color: '#34d399', id: 'hcv_เคยเป็น HCV หายเอง' }, 
-                            { label: 'กำลังรักษา', count: stats.hcv.treating, color: '#3b82f6', id: 'hcv_กำลังรักษา HCV' }, 
-                            { label: 'รักษาไม่หาย', count: stats.hcv.treatmentFailed, color: '#ef4444', id: 'hcv_เป็น HCV รักษาแล้วไม่หาย' }, 
-                            { label: 'หายแล้ว', count: stats.hcv.cured, color: '#059669', id: 'hcv_เคยเป็น HCV รักษาหายแล้ว' }, 
+                            { label: 'หายเอง', count: stats.hcv.clearedSpontaneously, color: uiTheme === 'glassmorphism' ? '#2dd4bf' : '#34d399', id: 'hcv_เคยเป็น HCV หายเอง' }, 
+                            { label: 'กำลังรักษา', count: stats.hcv.treating, color: uiTheme === 'glassmorphism' ? '#c084fc' : '#3b82f6', id: 'hcv_กำลังรักษา HCV' }, 
+                            { label: 'รักษาไม่หาย', count: stats.hcv.treatmentFailed, color: uiTheme === 'glassmorphism' ? '#f43f5e' : '#ef4444', id: 'hcv_เป็น HCV รักษาแล้วไม่หาย' }, 
+                            { label: 'หายแล้ว', count: stats.hcv.cured, color: uiTheme === 'glassmorphism' ? '#0f766e' : '#059669', id: 'hcv_เคยเป็น HCV รักษาหายแล้ว' }, 
                             { label: 'Active (ไม่รักษา)', count: stats.hcv.activeHcv, color: '#f87171', id: 'hcv_เป็น HCV' }
                         ].filter(d => d.count > 0)} 
                         onSliceClick={handleSliceClick}

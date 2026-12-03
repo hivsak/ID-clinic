@@ -29,9 +29,9 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active = false, onClick 
       e.preventDefault();
       onClick?.();
     }}
-    className={`group flex flex-col md:flex-row items-center md:justify-start justify-center w-full md:w-auto p-2 md:px-4 md:py-3 text-sm font-medium rounded-xl transition-all duration-300 ease-out ${
+    className={`glass-nav-item group flex flex-col md:flex-row items-center md:justify-start justify-center w-full md:w-auto p-2 md:px-4 md:py-3 text-sm font-medium rounded-xl transition-all duration-300 ease-out ${
       active
-        ? 'text-emerald-700 bg-emerald-50 ring-1 ring-emerald-500/20 shadow-sm scale-105 md:translate-x-2'
+        ? 'glass-nav-item-active text-emerald-700 bg-emerald-50 ring-1 ring-emerald-500/20 shadow-sm scale-105 md:translate-x-2'
         : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50 hover:shadow-sm hover:scale-105'
     }`}
     title={label}
@@ -138,7 +138,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onChangeView, noti
                 </div>
 
                 {/* Navigation Items - Mobile: takes full width; Desktop: centered */}
-                <nav className="flex flex-row justify-around items-center w-full md:w-auto md:absolute md:left-1/2 md:-translate-x-1/2 md:space-x-1">
+                <nav className="glass-nav-wrap flex flex-row justify-around items-center w-full md:w-auto md:absolute md:left-1/2 md:-translate-x-1/2 md:space-x-1">
                     <NavItem icon={<DashboardIcon />} label="Dashboard" active={isDashboardActive} onClick={() => onChangeView('dashboard')} />
                     <NavItem icon={<PatientsIcon />} label="Patients" active={isPatientSectionActive} onClick={() => onChangeView('list')} />
                     <NavItem icon={<ReportsIcon />} label="Reports" active={isReportsActive} onClick={() => onChangeView('reports')} />

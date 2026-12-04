@@ -1,5 +1,5 @@
-
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { THAI_MONTHS } from './utils';
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from './icons';
 
@@ -18,9 +18,26 @@ export const DateInput: React.FC<DateInputProps> = ({ value, onChange, name = ''
     const [displayText, setDisplayText] = useState('');
     const [showCalendar, setShowCalendar] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
+    const popupRef = useRef<HTMLDivElement>(null);
+    const [popupCoords, setPopupCoords] = useState<{ top: number; left: number; openUpward: boolean } | null>(null);
     
     // Calendar State
     const [viewDate, setViewDate] = useState(new Date()); // Current month/year viewing
+
+    const updatePopupPosition = useCallback(() => {
+        if (!containerRef.current || typeof window === 'undefined') return;
+        const rect = containerRef.current.getBoundingClientRect();
+        const popupWidth = 288;
+        const estimatedHeight = 330;
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - popupWidth - 8));
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const spaceAbove = rect.top;
+        const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+        const top = openUpward
+            ? Math.max(8, rect.top - 4)
+            : Math.min(rect.bottom + 4, window.innerHeight - 16);
+        setPopupCoords({ top, left, openUpward });
+    }, []);
 
     // Sync display text from ISO prop
     useEffect(() => {
@@ -57,14 +74,28 @@ export const DateInput: React.FC<DateInputProps> = ({ value, onChange, name = ''
     // Handle click outside to close calendar
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
-            if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+            const target = event.target as Node;
+            const insideContainer = containerRef.current?.contains(target);
+            const insidePopup = popupRef.current?.contains(target);
+            if (!insideContainer && !insidePopup) {
                 setShowCalendar(false);
-                // Revert invalid text on blur if needed? For now, keep as is or reset to value
             }
         };
         document.addEventListener("mousedown", handleClickOutside);
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
+
+    // Keep portaled calendar aligned during scroll or resize
+    useLayoutEffect(() => {
+        if (!showCalendar || disabled) return;
+        updatePopupPosition();
+        window.addEventListener('scroll', updatePopupPosition, true);
+        window.addEventListener('resize', updatePopupPosition);
+        return () => {
+            window.removeEventListener('scroll', updatePopupPosition, true);
+            window.removeEventListener('resize', updatePopupPosition);
+        };
+    }, [showCalendar, disabled, updatePopupPosition]);
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         let val = e.target.value;
@@ -136,6 +167,8 @@ export const DateInput: React.FC<DateInputProps> = ({ value, onChange, name = ''
 
     // Calendar rendering logic
     const renderCalendar = () => {
+        if (!popupCoords || typeof document === 'undefined') return null;
+
         const year = viewDate.getFullYear();
         const month = viewDate.getMonth();
 
@@ -178,8 +211,16 @@ export const DateInput: React.FC<DateInputProps> = ({ value, onChange, name = ''
             yearsBE.push(i);
         }
 
-        return (
-            <div className="neu-calendar-popup absolute top-full left-0 mt-1 bg-white border border-gray-200 shadow-lg rounded-lg p-4 z-50 min-w-[280px]">
+        return createPortal(
+            <div
+                ref={popupRef}
+                className="neu-calendar-popup fixed bg-white border border-gray-200 shadow-lg rounded-lg p-4 z-[9999] min-w-[280px]"
+                style={{
+                    top: `${popupCoords.top}px`,
+                    left: `${popupCoords.left}px`,
+                    transform: popupCoords.openUpward ? 'translateY(-100%)' : undefined,
+                }}
+            >
                 {/* Header */}
                 <div className="flex justify-between items-center mb-4">
                     <button type="button" onClick={() => changeMonth(-1)} className="p-1 hover:bg-gray-100 rounded-full text-gray-600">
@@ -223,7 +264,8 @@ export const DateInput: React.FC<DateInputProps> = ({ value, onChange, name = ''
                 <div className="grid grid-cols-7 gap-1 place-items-center">
                     {days}
                 </div>
-            </div>
+            </div>,
+            document.body
         );
     };
 
@@ -235,7 +277,12 @@ export const DateInput: React.FC<DateInputProps> = ({ value, onChange, name = ''
                     type="text"
                     value={displayText}
                     onChange={handleInputChange}
-                    onClick={() => setShowCalendar(true)}
+                    onClick={() => {
+                        if (!disabled) {
+                            updatePopupPosition();
+                            setShowCalendar(true);
+                        }
+                    }}
                     disabled={disabled}
                     required={required}
                     placeholder={placeholder}
@@ -244,7 +291,13 @@ export const DateInput: React.FC<DateInputProps> = ({ value, onChange, name = ''
                 />
                 <button
                     type="button"
-                    onClick={() => !disabled && setShowCalendar(!showCalendar)}
+                    onClick={() => {
+                        if (disabled) return;
+                        if (!showCalendar) {
+                            updatePopupPosition();
+                        }
+                        setShowCalendar(!showCalendar);
+                    }}
                     className={`absolute inset-y-0 right-0 flex items-center pr-3 ${disabled ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-gray-500 hover:text-emerald-600'}`}
                     tabIndex={-1}
                 >

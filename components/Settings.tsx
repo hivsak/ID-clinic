@@ -63,8 +63,34 @@ const UiThemePreview: React.FC<{ theme: UiThemeType; compact?: boolean }> = ({
                         <span className="w-2 h-2 rounded-full bg-emerald-500/80" />
                     </div>
 
-                    <div className="ui-preview-neu-inset rounded-full h-2 p-0.5 flex items-center">
-                        <div className="h-1 w-3/4 rounded-full bg-emerald-600" />
+                    <div className="ui-preview-neu-btn rounded-full h-3.5 p-[2.5px] relative">
+                        <div className="ui-preview-neu-inset rounded-full h-full w-full relative overflow-hidden">
+                            <div
+                                className="absolute inset-0 pointer-events-none"
+                                style={{
+                                    backgroundImage:
+                                        'repeating-linear-gradient(to right, rgba(100,116,139,0.28) 0px, rgba(100,116,139,0.28) 1px, transparent 1px, transparent 7px)',
+                                }}
+                            />
+                            <div
+                                className="h-full w-3/4 rounded-l-full relative overflow-hidden"
+                                style={{
+                                    background: 'linear-gradient(90deg, #10b981 0%, #059669 100%)',
+                                }}
+                            >
+                                <div
+                                    className="absolute inset-0 pointer-events-none"
+                                    style={{
+                                        backgroundImage:
+                                            'repeating-linear-gradient(to right, rgba(255,255,255,0.34) 0px, rgba(255,255,255,0.34) 1px, transparent 1px, transparent 7px)',
+                                    }}
+                                />
+                            </div>
+                        </div>
+                        <span
+                            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white border border-white shadow"
+                            style={{ left: '74%' }}
+                        />
                     </div>
 
                     <div className="flex items-center gap-2 pt-0.5">

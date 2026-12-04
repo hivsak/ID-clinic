@@ -1,8 +1,9 @@
-
 import React, { useMemo } from 'react';
 import { Patient, PatientStatus } from '../types';
 import { PatientsIcon } from './icons';
 import { calculatePatientStatus } from './utils';
+import { useUiThemePreference } from '../services/uiPreference';
+import { NeuTickBar } from './NeuTickBar';
 
 interface DashboardProps {
     patients: Patient[];
@@ -28,6 +29,8 @@ const StatCard = ({ title, value, icon, colorClass, onClick, bgGradient, delay }
 );
 
 export const Dashboard: React.FC<DashboardProps> = ({ patients, onNavigateToPatients }) => {
+    const [uiTheme] = useUiThemePreference();
+
     const stats = useMemo(() => {
         const s = {
             total: patients.length,
@@ -117,11 +120,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ patients, onNavigateToPati
                     <h3 className="text-xl font-bold text-slate-800 mb-6">สถานะการรักษา</h3>
                     <div className="space-y-6">
                         {[
-                            { label: 'Active (กำลังรักษา)', value: stats.active, color: 'bg-emerald-500', status: PatientStatus.ACTIVE },
-                            { label: 'Restart (เริ่มยาใหม่)', value: stats.restart, color: 'bg-emerald-400', status: PatientStatus.RESTART },
-                            { label: 'LTFU (ขาดนัด)', value: stats.ltfu, color: 'bg-red-500', status: PatientStatus.LTFU },
-                            { label: 'Transferred (ย้ายออก)', value: stats.transferred, color: 'bg-orange-400', status: PatientStatus.TRANSFERRED },
-                            { label: 'Expired (เสียชีวิต)', value: stats.expired, color: 'bg-slate-600', status: PatientStatus.EXPIRED },
+                            { label: 'Active (กำลังรักษา)', value: stats.active, color: 'bg-emerald-500', neuGradient: 'linear-gradient(90deg, #10b981 0%, #059669 100%)', status: PatientStatus.ACTIVE },
+                            { label: 'Restart (เริ่มยาใหม่)', value: stats.restart, color: 'bg-emerald-400', neuGradient: 'linear-gradient(90deg, #34d399 0%, #10b981 100%)', status: PatientStatus.RESTART },
+                            { label: 'LTFU (ขาดนัด)', value: stats.ltfu, color: 'bg-red-500', neuGradient: 'linear-gradient(90deg, #14b8a6 0%, #0f766e 100%)', status: PatientStatus.LTFU },
+                            { label: 'Transferred (ย้ายออก)', value: stats.transferred, color: 'bg-orange-400', neuGradient: 'linear-gradient(90deg, #4ade80 0%, #16a34a 100%)', status: PatientStatus.TRANSFERRED },
+                            { label: 'Expired (เสียชีวิต)', value: stats.expired, color: 'bg-slate-600', neuGradient: 'linear-gradient(90deg, #059669 0%, #064e3b 100%)', status: PatientStatus.EXPIRED },
                         ].map((item, idx) => (
                             <div 
                                 key={item.label} 
@@ -132,9 +135,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ patients, onNavigateToPati
                                     <span className="text-slate-600 group-hover:text-emerald-700 font-semibold transition-colors">{item.label}</span>
                                     <span className="text-slate-900">{item.value} <span className="text-slate-400 text-xs ml-1">({getPercent(item.value).toFixed(1)}%)</span></span>
                                 </div>
-                                <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
-                                    <div className={`h-3 rounded-full ${item.color} shadow-sm transform origin-left scale-x-0 animate-[scaleX_1s_ease-out_forwards]`} style={{ width: `${getPercent(item.value)}%`, animationDelay: `${500 + (idx * 100)}ms` }}></div>
-                                </div>
+                                {uiTheme === 'neumorphism' ? (
+                                    <NeuTickBar
+                                        percentage={getPercent(item.value)}
+                                        variant="needle"
+                                        fillGradient={item.neuGradient}
+                                        delayMs={350 + idx * 90}
+                                    />
+                                ) : (
+                                    <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
+                                        <div className={`h-3 rounded-full ${item.color} shadow-sm transform origin-left scale-x-0 animate-[scaleX_1s_ease-out_forwards]`} style={{ width: `${getPercent(item.value)}%`, animationDelay: `${500 + (idx * 100)}ms` }}></div>
+                                    </div>
+                                )}
                             </div>
                         ))}
                     </div>
@@ -158,9 +170,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ patients, onNavigateToPati
                             <span className="text-slate-600 font-medium">ผู้ป่วย HIV ที่มี NAP ID</span>
                             <span className="font-bold text-slate-800 text-lg">{stats.nap} ราย</span>
                         </div>
-                        <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-                             <div className="h-3 rounded-full bg-blue-600 shadow-sm transform origin-left scale-x-0 animate-[scaleX_1s_ease-out_forwards]" style={{ width: `${getPercent(stats.nap)}%`, animationDelay: '800ms' }}></div>
-                        </div>
+                        {uiTheme === 'neumorphism' ? (
+                            <NeuTickBar
+                                percentage={getPercent(stats.nap)}
+                                variant="knob"
+                                fillGradient="linear-gradient(90deg, #10b981 0%, #047857 100%)"
+                                delayMs={500}
+                            />
+                        ) : (
+                            <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+                                 <div className={`h-3 rounded-full ${uiTheme === 'original' ? 'bg-emerald-600' : 'bg-blue-600'} shadow-sm transform origin-left scale-x-0 animate-[scaleX_1s_ease-out_forwards]`} style={{ width: `${getPercent(stats.nap)}%`, animationDelay: '800ms' }}></div>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

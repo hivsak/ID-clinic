@@ -5,6 +5,7 @@ import { determineHbvStatus, determineHcvStatus, formatThaiDateBE } from './util
 import { SearchIcon, ChevronDownIcon, ChevronLeftIcon } from './icons';
 import { DateInput } from './DateInput';
 import { useUiThemePreference } from '../services/uiPreference';
+import { NeuTickBar } from './NeuTickBar';
 
 interface ReportsProps {
     patients: Patient[];
@@ -892,7 +893,17 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                         </div>
                         <div className="w-full mt-8">
                             <div className="flex justify-between text-xs font-bold mb-2"><span>ACHIEVEMENT RATE (Adjusted)</span><span>{achievementRate}%</span></div>
-                            <div className="neu-perf-track w-full bg-emerald-700/50 rounded-full h-3"><div className="bg-white h-3 rounded-full transition-all duration-1000 shadow-sm" style={{ width: `${achievementRate}%` }}></div></div>
+                            {uiTheme === 'neumorphism' ? (
+                                <NeuTickBar
+                                    percentage={Number(achievementRate)}
+                                    variant="knob"
+                                    fillGradient="linear-gradient(90deg, #10b981 0%, #059669 100%)"
+                                    delayMs={250}
+                                    onDarkGreen
+                                />
+                            ) : (
+                                <div className="neu-perf-track w-full bg-emerald-700/50 rounded-full h-3"><div className="bg-white h-3 rounded-full transition-all duration-1000 shadow-sm" style={{ width: `${achievementRate}%` }}></div></div>
+                            )}
                             <p className="text-[10px] mt-4 opacity-70 italic font-medium">* Achievement = Early / (Early + Late จริง)</p>
                         </div>
                      </div>

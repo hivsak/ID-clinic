@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Patient, MedicalEventType } from '../types';
 import { determineHbvStatus, determineHcvStatus, formatThaiDateBE } from './utils';
 import { SearchIcon, ChevronDownIcon, ChevronLeftIcon } from './icons';
@@ -145,10 +145,12 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
             : uiTheme === 'neumorphism'
             ? GENERAL_COLORS_NEU
             : GENERAL_COLORS;
-    const dotStroke = uiTheme === 'neumorphism' ? '#f5f9fb' : 'white';
+    const dotStroke = uiTheme === 'neumorphism' ? '#f5f9fb' : '#ffffff';
     const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
     const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
+    const [hoveredSeries, setHoveredSeries] = useState<string | null>(null);
     const [visibleCategories, setVisibleCategories] = useState<Set<string>>(new Set(GENERAL_LABELS));
+    const svgRef = useRef<SVGSVGElement>(null);
 
     const toggleCategory = (cat: string) => {
         setVisibleCategories(prev => {
@@ -213,11 +215,12 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
         return { monthlyData: mData, maxCount: Math.max(max, 4) };
     }, [selectedYear, dataByYear, visibleCategories]);
 
-    const svgHeight = 320;
+    const svgHeight = 340;
     const svgWidth = 800;
-    const padding = { top: 20, right: 20, bottom: 40, left: 40 };
+    const padding = { top: 44, right: 24, bottom: 40, left: 42 };
     const chartWidth = svgWidth - padding.left - padding.right;
     const chartHeight = svgHeight - padding.top - padding.bottom;
+    const baselineY = padding.top + chartHeight;
     const getX = (monthIndex: number) => padding.left + (monthIndex * (chartWidth / 11));
     const getY = (count: number) => padding.top + chartHeight - ((count / maxCount) * chartHeight);
     const getPath = (category: string) => {
@@ -231,6 +234,59 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
         });
         return d;
     };
+    const getAreaPath = (category: string) => {
+        const line = getPath(category);
+        if (!line) return '';
+        return `${line} L ${getX(11)} ${baselineY} L ${getX(0)} ${baselineY} Z`;
+    };
+
+    const visibleList = GENERAL_LABELS.filter(c => visibleCategories.has(c));
+
+    const handleMonthHover = (monthIdx: number, e: React.MouseEvent<SVGRectElement>) => {
+        setHoveredMonth(monthIdx);
+        if (!svgRef.current || visibleList.length === 0) return;
+        const rect = svgRef.current.getBoundingClientRect();
+        const svgY = ((e.clientY - rect.top) / rect.height) * svgHeight;
+        let closestCat = visibleList[0];
+        let bestScore = Infinity;
+        visibleList.forEach(cat => {
+            const val = monthlyData[monthIdx].counts[cat] || 0;
+            const dist = Math.abs(svgY - getY(val));
+            const score = val > 0 ? dist - 6 : dist + 10;
+            if (score < bestScore) {
+                bestScore = score;
+                closestCat = cat;
+            }
+        });
+        setHoveredSeries(closestCat);
+    };
+
+    const focusedSeries = useMemo(() => {
+        if (hoveredMonth === null || visibleList.length === 0) return null;
+        if (hoveredSeries && visibleCategories.has(hoveredSeries)) return hoveredSeries;
+        const counts = monthlyData[hoveredMonth].counts;
+        return visibleList.reduce((best, cat) => ((counts[cat] || 0) > (counts[best] || 0) ? cat : best), visibleList[0]);
+    }, [hoveredMonth, hoveredSeries, visibleCategories, visibleList, monthlyData]);
+
+    const focusedColor = focusedSeries ? chartColors[focusedSeries as keyof typeof chartColors] : '#10b981';
+    const focusedCount = hoveredMonth !== null && focusedSeries ? (monthlyData[hoveredMonth].counts[focusedSeries] || 0) : 0;
+    const otherActiveSeries = hoveredMonth !== null
+        ? visibleList.filter(cat => cat !== focusedSeries && (monthlyData[hoveredMonth].counts[cat] || 0) > 0)
+        : [];
+    const calloutTranslateX = hoveredMonth !== null
+        ? hoveredMonth <= 1
+            ? '-18%'
+            : hoveredMonth >= 10
+            ? '-82%'
+            : '-50%'
+        : '-50%';
+    const arrowLeftPct = hoveredMonth !== null
+        ? hoveredMonth <= 1
+            ? '18%'
+            : hoveredMonth >= 10
+            ? '82%'
+            : '50%'
+        : '50%';
 
     return (
          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
@@ -257,29 +313,154 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
                     );
                 })}
             </div>
-            <div className="neu-chart-well relative w-full overflow-hidden">
-                {hoveredMonth !== null && (
-                    <div className="neu-chart-tooltip absolute z-10 bg-white border border-gray-200 shadow-lg rounded-lg p-3 text-xs min-w-[120px] pointer-events-none" style={{ left: `${(hoveredMonth / 11) * 80}%`, top: '10%', transform: hoveredMonth > 8 ? 'translateX(-100%)' : 'translateX(0)' }}>
-                        <p className="font-bold text-gray-800 mb-2 border-b pb-1">{THAI_MONTHS[hoveredMonth]} {selectedYear + 543}</p>
-                        <ul className="space-y-1">
-                            {GENERAL_LABELS.filter(c => visibleCategories.has(c)).map(cat => (
-                                <li key={cat} className="flex justify-between items-center"><div className="flex items-center"><span className="w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: chartColors[cat as keyof typeof chartColors] }}></span><span className="text-gray-600">{cat}</span></div><span className="font-bold text-gray-900 ml-2">{monthlyData[hoveredMonth].counts[cat] || 0}</span></li>
-                            ))}
-                        </ul>
+            <div className="neu-chart-well relative w-full overflow-visible">
+                {hoveredMonth !== null && focusedSeries && (
+                    <div
+                        className="line-chart-callout absolute z-20 pointer-events-none transition-all duration-150"
+                        style={{
+                            left: `${(getX(hoveredMonth) / svgWidth) * 100}%`,
+                            top: `${(getY(focusedCount) / svgHeight) * 100}%`,
+                            transform: `translate(${calloutTranslateX}, calc(-100% - 14px))`,
+                        }}
+                    >
+                        <div
+                            className="relative px-3.5 py-2 rounded-2xl text-white min-w-[168px] border border-white/30"
+                            style={{
+                                background: `linear-gradient(135deg, ${focusedColor} 0%, ${focusedColor}dd 100%)`,
+                                boxShadow: `0 10px 24px -4px ${focusedColor}66`,
+                            }}
+                        >
+                            <div className="flex items-center gap-2.5">
+                                <div
+                                    className="w-8 h-8 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm font-extrabold text-xs"
+                                    style={{ color: focusedColor }}
+                                >
+                                    {focusedCount}
+                                </div>
+                                <div className="leading-tight min-w-0">
+                                    <p className="text-xs font-bold text-white truncate">{focusedSeries}</p>
+                                    <p className="text-[10px] text-white/90 whitespace-nowrap">
+                                        {THAI_MONTHS[hoveredMonth]} {selectedYear + 543} • {focusedCount} ราย
+                                    </p>
+                                </div>
+                            </div>
+                            {otherActiveSeries.length > 0 && (
+                                <div className="mt-1.5 pt-1.5 border-t border-white/25 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px] text-white/95">
+                                    {otherActiveSeries.map(cat => (
+                                        <span key={cat} className="inline-flex items-center gap-1 whitespace-nowrap">
+                                            <span
+                                                className="w-1.5 h-1.5 rounded-full bg-white/90 shrink-0"
+                                                style={{ boxShadow: `0 0 0 1.5px ${chartColors[cat as keyof typeof chartColors]}` }}
+                                            />
+                                            <span className="font-medium">{cat}:</span>
+                                            <span className="font-bold">{monthlyData[hoveredMonth].counts[cat] || 0}</span>
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                            <div
+                                className="absolute -bottom-1.5 w-3 h-3 rotate-45 -translate-x-1/2"
+                                style={{
+                                    left: arrowLeftPct,
+                                    backgroundColor: focusedColor,
+                                }}
+                            />
+                        </div>
                     </div>
                 )}
-                <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto font-sans text-xs">
-                {Array.from({ length: 6 }).map((_, i) => {
-                    const val = (maxCount / 5) * i;
-                    const y = getY(val);
-                    return (
-                        <g key={i}><line x1={padding.left} y1={y} x2={svgWidth - padding.right} y2={y} stroke="#e5e7eb" strokeWidth="1" className="neu-chart-grid-line" /><text x={padding.left - 10} y={y + 4} textAnchor="end" fill="#9ca3af">{Math.round(val)}</text></g>
-                    );
-                })}
-                {THAI_MONTHS.map((m, i) => <text key={m} x={getX(i)} y={svgHeight - 10} textAnchor="middle" fill="#6b7280">{m}</text>)}
-                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <path key={cat} d={getPath(cat)} fill="none" stroke={chartColors[cat as keyof typeof chartColors]} strokeWidth={uiTheme !== 'original' ? '2.5' : '2'} strokeLinecap="round" strokeLinejoin="round" className="transition-all duration-300" />)}
-                {GENERAL_LABELS.map(cat => visibleCategories.has(cat) && <g key={`dots-${cat}`}>{monthlyData.map((d, i) => d.counts[cat] && <circle key={i} cx={getX(i)} cy={getY(d.counts[cat])} r={uiTheme !== 'original' ? '3.5' : '3'} fill={chartColors[cat as keyof typeof chartColors]} stroke={dotStroke} strokeWidth={uiTheme !== 'original' ? '1.5' : '1'} />)}</g>)}
-                {monthlyData.map((_, i) => <rect key={`overlay-${i}`} x={getX(i) - (chartWidth / 22)} y={padding.top} width={chartWidth / 11} height={chartHeight} fill="transparent" className="cursor-pointer hover:bg-gray-500 hover:bg-opacity-5 transition-colors" onMouseEnter={() => setHoveredMonth(i)} onMouseLeave={() => setHoveredMonth(null)} />)}
+                <svg ref={svgRef} viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto font-sans text-xs overflow-visible">
+                    <defs>
+                        {GENERAL_LABELS.map(cat => {
+                            const color = chartColors[cat as keyof typeof chartColors];
+                            return (
+                                <linearGradient key={`grad-${cat}`} id={`gen-area-${uiTheme}-${cat}`} x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor={color} stopOpacity="0.22" />
+                                    <stop offset="72%" stopColor={color} stopOpacity="0.06" />
+                                    <stop offset="100%" stopColor={color} stopOpacity="0" />
+                                </linearGradient>
+                            );
+                        })}
+                    </defs>
+                    {Array.from({ length: 6 }).map((_, i) => {
+                        const val = (maxCount / 5) * i;
+                        const y = getY(val);
+                        return (
+                            <g key={i}>
+                                <line x1={padding.left} y1={y} x2={svgWidth - padding.right} y2={y} stroke="#e5e7eb" strokeWidth="1" strokeDasharray="3 3" className="neu-chart-grid-line" />
+                                <text x={padding.left - 10} y={y + 4} textAnchor="end" fill="#9ca3af">{Math.round(val)}</text>
+                            </g>
+                        );
+                    })}
+                    {THAI_MONTHS.map((m, i) => <text key={m} x={getX(i)} y={svgHeight - 10} textAnchor="middle" fill={hoveredMonth === i ? '#0f172a' : '#6b7280'} fontWeight={hoveredMonth === i ? '600' : '400'}>{m}</text>)}
+                    {hoveredMonth !== null && (
+                        <line
+                            x1={getX(hoveredMonth)}
+                            y1={padding.top}
+                            x2={getX(hoveredMonth)}
+                            y2={baselineY}
+                            stroke="#cbd5e1"
+                            strokeWidth="1.25"
+                            strokeDasharray="3 3"
+                        />
+                    )}
+                    {visibleList.map(cat => (
+                        <path
+                            key={`area-${cat}`}
+                            d={getAreaPath(cat)}
+                            fill={`url(#gen-area-${uiTheme}-${cat})`}
+                            className="transition-all duration-300 pointer-events-none"
+                        />
+                    ))}
+                    {visibleList.map(cat => (
+                        <path
+                            key={cat}
+                            d={getPath(cat)}
+                            fill="none"
+                            stroke={chartColors[cat as keyof typeof chartColors]}
+                            strokeWidth={focusedSeries === cat && hoveredMonth !== null ? '2.75' : '2.25'}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="transition-all duration-300 pointer-events-none"
+                        />
+                    ))}
+                    {visibleList.map(cat => {
+                        const color = chartColors[cat as keyof typeof chartColors];
+                        return (
+                            <g key={`dots-${cat}`} className="pointer-events-none">
+                                {monthlyData.map((d, i) => {
+                                    const val = d.counts[cat] || 0;
+                                    const isFocused = hoveredMonth === i && focusedSeries === cat;
+                                    const isHoveredCol = hoveredMonth === i && val > 0;
+                                    if (!val && !isFocused) return null;
+                                    return (
+                                        <circle
+                                            key={i}
+                                            cx={getX(i)}
+                                            cy={getY(val)}
+                                            r={isFocused ? 4.8 : isHoveredCol ? 4 : 3}
+                                            fill={dotStroke}
+                                            stroke={color}
+                                            strokeWidth={isFocused ? 2.75 : 2}
+                                        />
+                                    );
+                                })}
+                            </g>
+                        );
+                    })}
+                    {monthlyData.map((_, i) => (
+                        <rect
+                            key={`overlay-${i}`}
+                            x={getX(i) - (chartWidth / 22)}
+                            y={padding.top}
+                            width={chartWidth / 11}
+                            height={chartHeight}
+                            fill="transparent"
+                            className="cursor-pointer"
+                            onMouseEnter={(e) => handleMonthHover(i, e)}
+                            onMouseMove={(e) => handleMonthHover(i, e)}
+                            onMouseLeave={() => { setHoveredMonth(null); setHoveredSeries(null); }}
+                        />
+                    ))}
                 </svg>
             </div>
          </div>
@@ -289,9 +470,12 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
 // --- STD Chart Component ---
 const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
     const [uiTheme] = useUiThemePreference();
+    const dotStroke = uiTheme === 'neumorphism' ? '#f5f9fb' : '#ffffff';
     const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
     const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
+    const [hoveredDisease, setHoveredDisease] = useState<string | null>(null);
     const [visibleDiseases, setVisibleDiseases] = useState<Set<string>>(new Set());
+    const svgRef = useRef<SVGSVGElement>(null);
 
     const { years, dataByYear, allFoundDiseases } = useMemo(() => {
         const yrs = new Set<number>();
@@ -363,14 +547,65 @@ const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
         return Math.max(max, 4);
     }, [monthlyData, allFoundDiseases, visibleDiseases]);
 
-    const svgHeight = 320;
+    const svgHeight = 340;
     const svgWidth = 800;
-    const padding = { top: 20, right: 20, bottom: 40, left: 40 };
+    const padding = { top: 44, right: 24, bottom: 40, left: 42 };
     const chartWidth = svgWidth - padding.left - padding.right;
     const chartHeight = svgHeight - padding.top - padding.bottom;
+    const baselineY = padding.top + chartHeight;
 
     const getX = (monthIndex: number) => padding.left + (monthIndex * (chartWidth / 11));
     const getY = (count: number) => padding.top + chartHeight - ((count / maxCount) * chartHeight);
+
+    const visibleDiseaseList = allFoundDiseases.filter(d => visibleDiseases.has(d));
+
+    const handleMonthHover = (monthIdx: number, e: React.MouseEvent<SVGRectElement>) => {
+        setHoveredMonth(monthIdx);
+        if (!svgRef.current || visibleDiseaseList.length === 0) return;
+        const rect = svgRef.current.getBoundingClientRect();
+        const svgY = ((e.clientY - rect.top) / rect.height) * svgHeight;
+        let closestDisease = visibleDiseaseList[0];
+        let bestScore = Infinity;
+        visibleDiseaseList.forEach(d => {
+            const val = monthlyData[monthIdx].details[d] || 0;
+            const dist = Math.abs(svgY - getY(val));
+            const score = val > 0 ? dist - 6 : dist + 10;
+            if (score < bestScore) {
+                bestScore = score;
+                closestDisease = d;
+            }
+        });
+        setHoveredDisease(closestDisease);
+    };
+
+    const focusedDisease = useMemo(() => {
+        if (hoveredMonth === null || visibleDiseaseList.length === 0) return null;
+        if (hoveredDisease && visibleDiseases.has(hoveredDisease)) return hoveredDisease;
+        const details = monthlyData[hoveredMonth].details;
+        return visibleDiseaseList.reduce((best, d) => ((details[d] || 0) > (details[best] || 0) ? d : best), visibleDiseaseList[0]);
+    }, [hoveredMonth, hoveredDisease, visibleDiseases, visibleDiseaseList, monthlyData]);
+
+    const focusedColor = focusedDisease
+        ? STD_COLORS[allFoundDiseases.indexOf(focusedDisease) % STD_COLORS.length]
+        : '#ef4444';
+    const focusedCount = hoveredMonth !== null && focusedDisease ? (monthlyData[hoveredMonth].details[focusedDisease] || 0) : 0;
+    const otherActiveDiseases = hoveredMonth !== null
+        ? visibleDiseaseList.filter(d => d !== focusedDisease && (monthlyData[hoveredMonth].details[d] || 0) > 0)
+        : [];
+    const calloutTranslateX = hoveredMonth !== null
+        ? hoveredMonth <= 1
+            ? '-18%'
+            : hoveredMonth >= 10
+            ? '-82%'
+            : '-50%'
+        : '-50%';
+    const arrowLeftPct = hoveredMonth !== null
+        ? hoveredMonth <= 1
+            ? '18%'
+            : hoveredMonth >= 10
+            ? '82%'
+            : '50%'
+        : '50%';
 
     return (
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
@@ -407,56 +642,154 @@ const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
             )}
 
             {allFoundDiseases.length === 0 ? <div className="h-64 flex items-center justify-center text-gray-400 italic bg-gray-50 rounded-xl border border-dashed">ไม่มีข้อมูล STD ในฐานข้อมูล</div> : (
-                <div className="neu-chart-well relative overflow-hidden">
-                    {hoveredMonth !== null && (
-                         <div className="neu-chart-tooltip absolute z-10 bg-white border border-gray-200 shadow-lg rounded-lg p-3 text-xs min-w-[120px] pointer-events-none" style={{ left: `${(hoveredMonth / 11) * 80}%`, top: '10%', transform: hoveredMonth > 8 ? 'translateX(-100%)' : 'translateX(0)' }}>
-                             <p className="font-bold text-gray-800 mb-2 border-b pb-1">{THAI_MONTHS[hoveredMonth]} {selectedYear + 543}</p>
-                             <ul className="space-y-1">
-                                 {allFoundDiseases.filter(d => visibleDiseases.has(d)).map((d, idx) => (
-                                     <li key={d} className="flex justify-between items-center">
-                                         <div className="flex items-center">
-                                             <span className="w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: STD_COLORS[allFoundDiseases.indexOf(d) % STD_COLORS.length] }}></span>
-                                             <span className="text-gray-600">{d}</span>
-                                         </div>
-                                         <span className="font-bold text-gray-900 ml-2">{monthlyData[hoveredMonth].details[d] || 0}</span>
-                                     </li>
-                                 ))}
-                             </ul>
-                         </div>
-                     )}
-                    <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto font-sans text-xs">
+                <div className="neu-chart-well relative overflow-visible">
+                    {hoveredMonth !== null && focusedDisease && (
+                        <div
+                            className="line-chart-callout absolute z-20 pointer-events-none transition-all duration-150"
+                            style={{
+                                left: `${(getX(hoveredMonth) / svgWidth) * 100}%`,
+                                top: `${(getY(focusedCount) / svgHeight) * 100}%`,
+                                transform: `translate(${calloutTranslateX}, calc(-100% - 14px))`,
+                            }}
+                        >
+                            <div
+                                className="relative px-3.5 py-2 rounded-2xl text-white min-w-[174px] border border-white/30"
+                                style={{
+                                    background: `linear-gradient(135deg, ${focusedColor} 0%, ${focusedColor}dd 100%)`,
+                                    boxShadow: `0 10px 24px -4px ${focusedColor}66`,
+                                }}
+                            >
+                                <div className="flex items-center gap-2.5">
+                                    <div
+                                        className="w-8 h-8 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm font-extrabold text-xs"
+                                        style={{ color: focusedColor }}
+                                    >
+                                        {focusedCount}
+                                    </div>
+                                    <div className="leading-tight min-w-0">
+                                        <p className="text-xs font-bold text-white truncate">{focusedDisease}</p>
+                                        <p className="text-[10px] text-white/90 whitespace-nowrap">
+                                            {THAI_MONTHS[hoveredMonth]} {selectedYear + 543} • {focusedCount} ราย
+                                        </p>
+                                    </div>
+                                </div>
+                                {otherActiveDiseases.length > 0 && (
+                                    <div className="mt-1.5 pt-1.5 border-t border-white/25 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px] text-white/95">
+                                        {otherActiveDiseases.map(d => {
+                                            const dColor = STD_COLORS[allFoundDiseases.indexOf(d) % STD_COLORS.length];
+                                            return (
+                                                <span key={d} className="inline-flex items-center gap-1 whitespace-nowrap">
+                                                    <span
+                                                        className="w-1.5 h-1.5 rounded-full bg-white/90 shrink-0"
+                                                        style={{ boxShadow: `0 0 0 1.5px ${dColor}` }}
+                                                    />
+                                                    <span className="font-medium">{d}:</span>
+                                                    <span className="font-bold">{monthlyData[hoveredMonth].details[d] || 0}</span>
+                                                </span>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                                <div
+                                    className="absolute -bottom-1.5 w-3 h-3 rotate-45 -translate-x-1/2"
+                                    style={{
+                                        left: arrowLeftPct,
+                                        backgroundColor: focusedColor,
+                                    }}
+                                />
+                            </div>
+                        </div>
+                    )}
+                    <svg ref={svgRef} viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto font-sans text-xs overflow-visible">
+                        <defs>
+                            {allFoundDiseases.map((disease, idx) => {
+                                const color = STD_COLORS[idx % STD_COLORS.length];
+                                return (
+                                    <linearGradient key={`std-grad-${idx}`} id={`std-area-${idx}`} x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor={color} stopOpacity="0.22" />
+                                        <stop offset="72%" stopColor={color} stopOpacity="0.06" />
+                                        <stop offset="100%" stopColor={color} stopOpacity="0" />
+                                    </linearGradient>
+                                );
+                            })}
+                        </defs>
                         {Array.from({ length: 6 }).map((_, i) => {
                              const val = (maxCount / 5) * i;
                              const y = getY(val);
                              return (
                                 <g key={i}>
-                                    <line x1={padding.left} y1={y} x2={svgWidth - padding.right} y2={y} stroke="#e5e7eb" strokeWidth="1" className="neu-chart-grid-line" />
+                                    <line x1={padding.left} y1={y} x2={svgWidth - padding.right} y2={y} stroke="#e5e7eb" strokeWidth="1" strokeDasharray="3 3" className="neu-chart-grid-line" />
                                     <text x={padding.left - 10} y={y + 4} textAnchor="end" fill="#9ca3af">{Math.round(val)}</text>
                                 </g>
                              );
                         })}
-                        {THAI_MONTHS.map((m, i) => <text key={m} x={getX(i)} y={svgHeight - 10} textAnchor="middle" fill="#6b7280">{m}</text>)}
+                        {THAI_MONTHS.map((m, i) => <text key={m} x={getX(i)} y={svgHeight - 10} textAnchor="middle" fill={hoveredMonth === i ? '#0f172a' : '#6b7280'} fontWeight={hoveredMonth === i ? '600' : '400'}>{m}</text>)}
+                        {hoveredMonth !== null && (
+                            <line
+                                x1={getX(hoveredMonth)}
+                                y1={padding.top}
+                                x2={getX(hoveredMonth)}
+                                y2={baselineY}
+                                stroke="#cbd5e1"
+                                strokeWidth="1.25"
+                                strokeDasharray="3 3"
+                            />
+                        )}
                         {allFoundDiseases.map((disease, idx) => {
                             if (!visibleDiseases.has(disease)) return null;
                             const color = STD_COLORS[idx % STD_COLORS.length];
+                            const linePath = monthlyData.map((m, i) => (i === 0 ? 'M' : 'L') + ` ${getX(i)} ${getY(m.details[disease] || 0)}`).join(' ');
+                            const areaPath = `${linePath} L ${getX(11)} ${baselineY} L ${getX(0)} ${baselineY} Z`;
                             return (
-                                <g key={disease}>
+                                <g key={disease} className="pointer-events-none">
+                                    <path
+                                        d={areaPath}
+                                        fill={`url(#std-area-${idx})`}
+                                        className="transition-all duration-500"
+                                    />
                                     <path 
-                                        d={monthlyData.map((m, i) => (i === 0 ? 'M' : 'L') + ` ${getX(i)} ${getY(m.details[disease] || 0)}`).join(' ')} 
+                                        d={linePath} 
                                         fill="none" 
                                         stroke={color} 
-                                        strokeWidth="2.5" 
+                                        strokeWidth={focusedDisease === disease && hoveredMonth !== null ? '2.75' : '2.25'} 
                                         strokeLinecap="round" 
                                         strokeLinejoin="round" 
                                         className="transition-all duration-500" 
                                     />
-                                    {monthlyData.map((m, i) => m.details[disease] > 0 && (
-                                        <circle key={i} cx={getX(i)} cy={getY(m.details[disease])} r="3.5" fill={color} stroke={uiTheme === 'neumorphism' ? '#f5f9fb' : 'white'} strokeWidth="1.5" />
-                                    ))}
+                                    {monthlyData.map((m, i) => {
+                                        const val = m.details[disease] || 0;
+                                        const isFocused = hoveredMonth === i && focusedDisease === disease;
+                                        const isHoveredCol = hoveredMonth === i && val > 0;
+                                        if (!val && !isFocused) return null;
+                                        return (
+                                            <circle
+                                                key={i}
+                                                cx={getX(i)}
+                                                cy={getY(val)}
+                                                r={isFocused ? 4.8 : isHoveredCol ? 4 : 3.2}
+                                                fill={dotStroke}
+                                                stroke={color}
+                                                strokeWidth={isFocused ? 2.75 : 2}
+                                            />
+                                        );
+                                    })}
                                 </g>
                             );
                         })}
-                        {monthlyData.map((_, i) => <rect key={`overlay-${i}`} x={getX(i) - (chartWidth / 22)} y={padding.top} width={chartWidth / 11} height={chartHeight} fill="transparent" className="cursor-pointer hover:bg-gray-500 hover:bg-opacity-5 transition-colors" onMouseEnter={() => setHoveredMonth(i)} onMouseLeave={() => setHoveredMonth(null)} />)}
+                        {monthlyData.map((_, i) => (
+                            <rect
+                                key={`overlay-${i}`}
+                                x={getX(i) - (chartWidth / 22)}
+                                y={padding.top}
+                                width={chartWidth / 11}
+                                height={chartHeight}
+                                fill="transparent"
+                                className="cursor-pointer"
+                                onMouseEnter={(e) => handleMonthHover(i, e)}
+                                onMouseMove={(e) => handleMonthHover(i, e)}
+                                onMouseLeave={() => { setHoveredMonth(null); setHoveredDisease(null); }}
+                            />
+                        ))}
                     </svg>
                 </div>
             )}

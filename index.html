@@ -354,6 +354,16 @@
           box-shadow: 5px 5px 12px rgba(148, 165, 184, 0.28), -5px -5px 12px var(--neu-shadow-light) !important;
           transition: box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
         }
+        html.ui-neumorphism select.text-slate-400,
+        html.ui-neumorphism select.text-gray-400 {
+          color: #94a3b8 !important;
+        }
+        html.ui-neumorphism select option {
+          color: #1e293b;
+        }
+        html.ui-neumorphism select option[value=""] {
+          color: #94a3b8;
+        }
         html.ui-neumorphism select:not(.bg-transparent):hover,
         html.ui-neumorphism input.neu-dropdown-input:hover {
           background-color: #ffffff !important;
@@ -1152,6 +1162,16 @@
           border-radius: 0.9rem !important;
           color: #0f2d33 !important;
           box-shadow: 0 2px 8px rgba(15, 52, 58, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+        }
+        html.ui-glassmorphism select.text-slate-400,
+        html.ui-glassmorphism select.text-gray-400 {
+          color: #94a3b8 !important;
+        }
+        html.ui-glassmorphism select option {
+          color: #0f2d33;
+        }
+        html.ui-glassmorphism select option[value=""] {
+          color: #94a3b8;
         }
         html.ui-glassmorphism input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
         html.ui-glassmorphism textarea:focus,

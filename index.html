@@ -333,9 +333,10 @@
           box-shadow: 6px 6px 14px rgba(148, 165, 184, 0.3), -6px -6px 14px var(--neu-shadow-light) !important;
         }
 
-        /* Text Inputs & Textareas -> Soft bright inset wells */
+        /* Text Inputs, Textareas & Lab Flowsheet Selects -> Soft bright inset wells */
         html.ui-neumorphism input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.neu-dropdown-input),
-        html.ui-neumorphism textarea {
+        html.ui-neumorphism textarea,
+        html.ui-neumorphism select.neu-lab-field {
           background-color: var(--neu-surface-alt) !important;
           border-color: rgba(255, 255, 255, 0.82) !important;
           color: #1e293b !important;
@@ -345,7 +346,7 @@
         }
 
         /* Native <select> Dropdown Triggers & Searchable Select Inputs -> RAISED extruded tactile controls */
-        html.ui-neumorphism select:not(.bg-transparent),
+        html.ui-neumorphism select:not(.bg-transparent):not(.neu-lab-field),
         html.ui-neumorphism input.neu-dropdown-input {
           background-color: var(--neu-surface) !important;
           border-color: var(--neu-border) !important;
@@ -364,19 +365,20 @@
         html.ui-neumorphism select option[value=""] {
           color: #94a3b8;
         }
-        html.ui-neumorphism select:not(.bg-transparent):hover,
+        html.ui-neumorphism select:not(.bg-transparent):not(.neu-lab-field):hover,
         html.ui-neumorphism input.neu-dropdown-input:hover {
           background-color: #ffffff !important;
         }
 
         html.ui-neumorphism input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
-        html.ui-neumorphism textarea:focus {
+        html.ui-neumorphism textarea:focus,
+        html.ui-neumorphism select.neu-lab-field:focus {
           outline: none !important;
           border-color: #10b981 !important;
           box-shadow: inset 2px 2px 5px rgba(148, 165, 184, 0.24), inset -2px -2px 5px var(--neu-shadow-light), 0 0 0 2.5px rgba(16, 185, 129, 0.24) !important;
         }
 
-        html.ui-neumorphism select:not(.bg-transparent):focus,
+        html.ui-neumorphism select:not(.bg-transparent):not(.neu-lab-field):focus,
         html.ui-neumorphism input.neu-dropdown-input:focus {
           outline: none !important;
           border-color: #10b981 !important;

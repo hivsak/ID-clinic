@@ -1087,7 +1087,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
           ref={attachEditRef}
           value={strVal}
           onChange={e => onFieldChange(row.key, e.target.value)}
-          className={`w-full px-1.5 py-1 text-xs border rounded focus:outline-none ${strVal === '' ? 'text-slate-400' : 'text-slate-900'} ${borderRingClass}`}
+          className={`neu-lab-field w-full px-1.5 py-1 text-xs border rounded focus:outline-none ${strVal === '' ? 'text-slate-400' : 'text-slate-900'} ${borderRingClass}`}
         >
           <option value="" className="text-slate-500">
             {row.label}

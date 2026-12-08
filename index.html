@@ -135,10 +135,10 @@
         50% { transform: rotate(36deg); }
       }
       @keyframes loaderPacmanPellet {
-        0% { transform: translateX(10px); opacity: 0; }
-        25% { opacity: 1; }
-        85% { opacity: 1; }
-        100% { transform: translateX(-14px); opacity: 0; }
+        0% { transform: translateX(18px); opacity: 0; }
+        8% { opacity: 1; }
+        86% { opacity: 1; }
+        93%, 100% { transform: translateX(-21px); opacity: 0; }
       }
       @keyframes loaderSpinFast {
         from { transform: rotate(0deg); }
@@ -197,11 +197,14 @@
       .ld-ray-6 { animation: loaderRayFade 0.96s linear -0.24s infinite; }
       .ld-ray-7 { animation: loaderRayFade 0.96s linear -0.12s infinite; }
 
-      .ld-pac-top { animation: loaderPacmanTop 0.45s ease-in-out infinite; transform-box: view-box; transform-origin: 12px 12px; }
-      .ld-pac-bot { animation: loaderPacmanBottom 0.45s ease-in-out infinite; transform-box: view-box; transform-origin: 12px 12px; }
-      .ld-pac-dot-0 { animation: loaderPacmanPellet 0.9s linear -0.6s infinite; }
-      .ld-pac-dot-1 { animation: loaderPacmanPellet 0.9s linear -0.3s infinite; }
-      .ld-pac-dot-2 { animation: loaderPacmanPellet 0.9s linear 0s infinite; }
+      .ld-pac-top { animation: loaderPacmanTop 0.36s ease-in-out infinite; transform-box: view-box; transform-origin: 12px 12px; }
+      .ld-pac-bot { animation: loaderPacmanBottom 0.36s ease-in-out infinite; transform-box: view-box; transform-origin: 12px 12px; }
+      .ld-pac-dot-0 { animation: loaderPacmanPellet 2.16s linear -1.80s infinite; }
+      .ld-pac-dot-1 { animation: loaderPacmanPellet 2.16s linear -1.44s infinite; }
+      .ld-pac-dot-2 { animation: loaderPacmanPellet 2.16s linear -1.08s infinite; }
+      .ld-pac-dot-3 { animation: loaderPacmanPellet 2.16s linear -0.72s infinite; }
+      .ld-pac-dot-4 { animation: loaderPacmanPellet 2.16s linear -0.36s infinite; }
+      .ld-pac-dot-5 { animation: loaderPacmanPellet 2.16s linear 0s infinite; }
       
       /* Smooth Scrollbar */
       ::-webkit-scrollbar {

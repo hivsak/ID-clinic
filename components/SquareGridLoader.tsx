@@ -42,10 +42,10 @@ const SVG_SQUARE_SIZE: Record<LoaderSize, string> = {
 };
 
 const SVG_WIDE_SIZE: Record<LoaderSize, string> = {
-  xs: 'w-5 h-3.5',
-  sm: 'w-6 h-4',
-  md: 'w-10 h-6',
-  lg: 'w-12 h-8',
+  xs: 'w-8 h-3.5',
+  sm: 'w-9 h-4',
+  md: 'w-14 h-6',
+  lg: 'w-[72px] h-8',
 };
 
 const BAR_TRACK_SIZE: Record<LoaderSize, string> = {
@@ -271,14 +271,17 @@ export const SquareGridLoader: React.FC<SquareGridLoaderProps> = ({
       case 'pac-man':
         return (
           <svg
-            viewBox="0 0 40 24"
+            viewBox="0 0 54 24"
             fill="none"
             className={SVG_WIDE_SIZE[size]}
             aria-hidden="true"
           >
-            <circle cx="28" cy="12" r="1.8" fill="currentColor" className="ld-pac-dot-0" />
-            <circle cx="28" cy="12" r="1.8" fill="currentColor" className="ld-pac-dot-1" />
-            <circle cx="28" cy="12" r="1.8" fill="currentColor" className="ld-pac-dot-2" />
+            <circle cx="34" cy="12" r="1.55" fill="currentColor" className="ld-pac-dot-0" />
+            <circle cx="34" cy="12" r="1.55" fill="currentColor" className="ld-pac-dot-1" />
+            <circle cx="34" cy="12" r="1.55" fill="currentColor" className="ld-pac-dot-2" />
+            <circle cx="34" cy="12" r="1.55" fill="currentColor" className="ld-pac-dot-3" />
+            <circle cx="34" cy="12" r="1.55" fill="currentColor" className="ld-pac-dot-4" />
+            <circle cx="34" cy="12" r="1.55" fill="currentColor" className="ld-pac-dot-5" />
             <path
               d="M 12 12 L 21 12 A 9 9 0 0 0 3 12 Z"
               fill="currentColor"

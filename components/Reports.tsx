@@ -1,5 +1,6 @@
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Patient, MedicalEventType } from '../types';
 import { determineHbvStatus, determineHcvStatus, formatThaiDateBE } from './utils';
 import { SearchIcon, ChevronDownIcon, ChevronLeftIcon } from './icons';
@@ -23,12 +24,38 @@ const Card: React.FC<{ title: string; value: number | string; subtitle?: string;
 );
 
 // --- Donut Chart Component ---
-const DonutChart: React.FC<{ data: { label: string; count: number; color: string; id?: string }[]; onSliceClick?: (id: string) => void }> = ({ data, onSliceClick }) => {
+const DonutChart: React.FC<{
+    data: { label: string; count: number; color: string; id?: string }[];
+    onSliceClick?: (id: string) => void;
+    showCallout?: boolean;
+}> = ({ data, onSliceClick, showCallout = false }) => {
     const total = data.reduce((acc, cur) => acc + cur.count, 0);
     const radius = 70;
     const innerRadius = 50;
     const center = 100;
     let accumulatedAngle = 0;
+
+    const donutWrapRef = useRef<HTMLDivElement>(null);
+    const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+    const [wrapRect, setWrapRect] = useState<DOMRect | null>(null);
+
+    const updateRect = () => {
+        if (donutWrapRef.current) {
+            setWrapRect(donutWrapRef.current.getBoundingClientRect());
+        }
+    };
+
+    useEffect(() => {
+        if (!showCallout || hoveredIndex === null) return;
+        updateRect();
+        const handleReposition = () => updateRect();
+        window.addEventListener('scroll', handleReposition, true);
+        window.addEventListener('resize', handleReposition);
+        return () => {
+            window.removeEventListener('scroll', handleReposition, true);
+            window.removeEventListener('resize', handleReposition);
+        };
+    }, [showCallout, hoveredIndex]);
 
     if (total === 0) {
         return (
@@ -38,16 +65,55 @@ const DonutChart: React.FC<{ data: { label: string; count: number; color: string
         );
     }
 
-    const slices = data.map((item) => {
+    interface SliceMeta {
+        index: number;
+        item: { label: string; count: number; color: string; id?: string };
+        percentage: number;
+        isRightSide: boolean;
+        yRatio: number;
+    }
+
+    const sliceMetas: Record<number, SliceMeta> = {};
+
+    const slices = data.map((item, index) => {
         if (item.count === 0) return null;
-        
+
         const percentage = item.count / total;
         const startAngle = accumulatedAngle;
         const endAngle = accumulatedAngle + percentage;
         accumulatedAngle += percentage;
 
+        const midFraction = percentage > 0.999 ? 0.25 : (startAngle + endAngle) / 2;
+        const midRad = 2 * Math.PI * midFraction - Math.PI / 2;
+        const cos = Math.cos(midRad);
+        const sin = Math.sin(midRad);
+        const isRightSide = cos >= 0;
+        const rawYRatio = (center + ((radius + innerRadius) / 2) * sin) / (center * 2);
+        const yRatio = Math.min(0.82, Math.max(0.18, rawYRatio));
+
+        sliceMetas[index] = {
+            index,
+            item,
+            percentage,
+            isRightSide,
+            yRatio,
+        };
+
+        const isHovered = showCallout && hoveredIndex === index;
+        const isDimmed = showCallout && hoveredIndex !== null && hoveredIndex !== index;
+
+        const handleEnter = () => {
+            if (!showCallout) return;
+            updateRect();
+            setHoveredIndex(index);
+        };
+        const handleLeave = () => {
+            if (!showCallout) return;
+            setHoveredIndex((prev) => (prev === index ? null : prev));
+        };
+
         if (percentage > 0.999) {
-             return (
+            return (
                 <circle
                     key={item.label}
                     cx={center}
@@ -57,15 +123,23 @@ const DonutChart: React.FC<{ data: { label: string; count: number; color: string
                     stroke={item.color}
                     strokeWidth={radius - innerRadius}
                     onClick={() => item.id && onSliceClick?.(item.id)}
-                    className="cursor-pointer transition-opacity hover:opacity-80"
-                />
+                    onMouseEnter={handleEnter}
+                    onMouseLeave={handleLeave}
+                    className="cursor-pointer transition-all duration-200"
+                    style={{
+                        opacity: isDimmed ? 0.55 : 1,
+                        filter: isHovered ? 'drop-shadow(0 4px 10px rgba(0,0,0,0.18))' : undefined,
+                    }}
+                >
+                    {!showCallout && <title>{`${item.label}: ${item.count} (${(percentage * 100).toFixed(1)}%)`}</title>}
+                </circle>
             );
         }
 
         const getCoords = (percent: number, r: number) => {
-             const x = center + r * Math.cos(2 * Math.PI * percent - Math.PI / 2);
-             const y = center + r * Math.sin(2 * Math.PI * percent - Math.PI / 2);
-             return [x, y];
+            const x = center + r * Math.cos(2 * Math.PI * percent - Math.PI / 2);
+            const y = center + r * Math.sin(2 * Math.PI * percent - Math.PI / 2);
+            return [x, y];
         };
 
         const [startX, startY] = getCoords(startAngle, radius);
@@ -89,29 +163,113 @@ const DonutChart: React.FC<{ data: { label: string; count: number; color: string
                 d={pathData}
                 fill={item.color}
                 onClick={() => item.id && onSliceClick?.(item.id)}
-                className="transition-all duration-300 hover:opacity-80 cursor-pointer"
+                onMouseEnter={handleEnter}
+                onMouseLeave={handleLeave}
+                className={`transition-all duration-200 cursor-pointer ${!showCallout ? 'hover:opacity-80' : ''}`}
+                style={{
+                    opacity: isDimmed ? 0.52 : 1,
+                    transform: isHovered ? 'scale(1.035)' : 'scale(1)',
+                    transformOrigin: `${center}px ${center}px`,
+                    filter: isHovered ? 'drop-shadow(0 4px 10px rgba(0,0,0,0.18))' : undefined,
+                }}
             >
-                <title>{`${item.label}: ${item.count} (${(percentage * 100).toFixed(1)}%)`}</title>
+                {!showCallout && <title>{`${item.label}: ${item.count} (${(percentage * 100).toFixed(1)}%)`}</title>}
             </path>
         );
     });
 
+    const activeSlice = showCallout && hoveredIndex !== null ? sliceMetas[hoveredIndex] : undefined;
+
+    let calloutNode: React.ReactNode = null;
+    if (activeSlice && wrapRect && typeof document !== 'undefined') {
+        const vw = window.innerWidth;
+        const estimatedWidth = 164;
+        const gap = 10;
+        let placeRight = activeSlice.isRightSide;
+
+        if (placeRight && wrapRect.right + gap + estimatedWidth > vw - 8 && wrapRect.left - gap - estimatedWidth >= 8) {
+            placeRight = false;
+        } else if (!placeRight && wrapRect.left - gap - estimatedWidth < 8 && wrapRect.right + gap + estimatedWidth <= vw - 8) {
+            placeRight = true;
+        }
+
+        const anchorX = placeRight
+            ? Math.min(wrapRect.right + gap, vw - estimatedWidth - 8)
+            : Math.max(wrapRect.left - gap, estimatedWidth + 8);
+        const anchorY = Math.min(window.innerHeight - 44, Math.max(44, wrapRect.top + wrapRect.height * activeSlice.yRatio));
+
+        calloutNode = createPortal(
+            <div
+                className="donut-chart-callout fixed z-[9999] pointer-events-none transition-all duration-150"
+                style={{
+                    left: `${anchorX}px`,
+                    top: `${anchorY}px`,
+                    transform: `translate(${placeRight ? '0%' : '-100%'}, -50%)`,
+                }}
+            >
+                <div
+                    className="relative px-3 py-2 rounded-2xl text-white min-w-[148px] max-w-[210px] border border-white/30"
+                    style={{
+                        background: `linear-gradient(135deg, ${activeSlice.item.color} 0%, ${activeSlice.item.color}dd 100%)`,
+                        boxShadow: `0 10px 24px -4px ${activeSlice.item.color}66`,
+                    }}
+                >
+                    <div className="flex items-center gap-2.5">
+                        <div
+                            className="w-8 h-8 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm font-extrabold text-xs"
+                            style={{ color: activeSlice.item.color }}
+                        >
+                            {activeSlice.item.count}
+                        </div>
+                        <div className="leading-tight min-w-0">
+                            <p className="text-xs font-bold text-white truncate">{activeSlice.item.label}</p>
+                            <p className="text-[10px] text-white/90 whitespace-nowrap">
+                                {activeSlice.item.count} ราย ({(activeSlice.percentage * 100).toFixed(1)}%)
+                            </p>
+                        </div>
+                    </div>
+                    <div
+                        className={`absolute top-1/2 -translate-y-1/2 w-3 h-3 rotate-45 ${
+                            placeRight ? '-left-1.5' : '-right-1.5'
+                        }`}
+                        style={{
+                            backgroundColor: placeRight ? activeSlice.item.color : `${activeSlice.item.color}dd`,
+                        }}
+                    />
+                </div>
+            </div>,
+            document.body
+        );
+    }
+
     return (
         <div className="flex flex-col items-center justify-center py-4">
-            <div className="neu-donut-wrap relative w-48 h-48">
-                <svg viewBox="0 0 200 200" className="w-full h-full">
+            <div ref={donutWrapRef} className="neu-donut-wrap relative w-48 h-48">
+                <svg viewBox="0 0 200 200" className="w-full h-full overflow-visible">
                     {slices}
                 </svg>
                 <div className="neu-donut-hub absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                     <span className="text-3xl font-bold text-gray-700">{total}</span>
                     <span className="text-xs text-gray-500">Cases</span>
                 </div>
+                {calloutNode}
             </div>
             <div className="mt-6 grid grid-cols-1 gap-y-2 w-full max-w-xs mx-auto">
-                {data.map((item) => (
-                    <button 
-                        key={item.label} 
+                {data.map((item, idx) => (
+                    <button
+                        key={item.label}
                         onClick={() => item.id && onSliceClick?.(item.id)}
+                        onMouseEnter={() => {
+                            if (showCallout && item.count > 0) {
+                                updateRect();
+                                setHoveredIndex(idx);
+                            }
+                        }}
+                        onMouseLeave={() => {
+                            if (showCallout) {
+                                setHoveredIndex((prev) => (prev === idx ? null : prev));
+                            }
+                        }}
                         className={`neu-donut-legend-btn flex justify-between items-center text-sm p-1.5 rounded-lg hover:bg-gray-50 transition-colors ${item.count === 0 ? 'opacity-40 grayscale' : ''}`}
                     >
                         <div className="flex items-center overflow-hidden">
@@ -1104,7 +1262,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
         { label: 'เกิน 7 วัน (มี OIs)', count: stats.earlyArt.groups.lateWithOi.length, color: uiTheme === 'glassmorphism' ? '#c084fc' : uiTheme === 'neumorphism' ? '#f59e0b' : '#f97316', id: 'lateWithOi' },
         { label: 'เกิน 7 วัน (Late จริง)', count: stats.earlyArt.groups.lateTrue.length, color: uiTheme === 'glassmorphism' ? '#f43f5e' : '#ef4444', id: 'lateTrue' },
         { label: 'เริ่มรักษาที่อื่น (Elsewhere)', count: stats.earlyArt.groups.elsewhere.length, color: '#94a3b8', id: 'elsewhere' },
-    ];
+    ].sort((a, b) => b.count - a.count);
 
     const handleSliceClick = (id: string) => {
         let groupTitle = "";
@@ -1214,7 +1372,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                             <span>สัดส่วนระยะเวลาเริ่มยา (Early vs Late)</span>
                             <span className="text-xs font-normal text-gray-400 italic">คลิกที่กราฟเพื่อดูรายชื่อ</span>
                         </h3>
-                        < DonutChart data={earlyArtChartData} onSliceClick={handleSliceClick} />
+                        <DonutChart data={earlyArtChartData} onSliceClick={handleSliceClick} showCallout />
                      </div>
                      <div className="neu-perf-goal bg-emerald-600 text-white p-8 rounded-2xl shadow-lg flex flex-col items-start justify-between">
                         <div>
@@ -1259,8 +1417,9 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                             { label: 'รักษาไม่หาย', count: stats.hcv.treatmentFailed, color: uiTheme === 'glassmorphism' ? '#f43f5e' : '#ef4444', id: 'hcv_เป็น HCV รักษาแล้วไม่หาย' }, 
                             { label: 'หายแล้ว', count: stats.hcv.cured, color: uiTheme === 'glassmorphism' ? '#0f766e' : '#059669', id: 'hcv_เคยเป็น HCV รักษาหายแล้ว' }, 
                             { label: 'Active (ไม่รักษา)', count: stats.hcv.activeHcv, color: '#f87171', id: 'hcv_เป็น HCV' }
-                        ].filter(d => d.count > 0)} 
+                        ].filter(d => d.count > 0).sort((a, b) => b.count - a.count)} 
                         onSliceClick={handleSliceClick}
+                        showCallout
                     />
                 </div>
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
@@ -1276,6 +1435,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                             id: `syphilis_${label}`
                         })).filter(d => d.count > 0)} 
                         onSliceClick={handleSliceClick}
+                        showCallout
                     />
                 </div>
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
@@ -1284,13 +1444,17 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                         <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่กราฟเพื่อดูรายชื่อ</span>
                     </h3>
                     <DonutChart 
-                        data={Object.entries(stats.oiBreakdown).map(([label, count], index) => ({ 
-                            label, 
-                            count: count as number, 
-                            color: STD_COLORS[(index + 5) % STD_COLORS.length],
-                            id: `oi_${label}`
-                        })).filter(d => d.count > 0)} 
+                        data={Object.entries(stats.oiBreakdown)
+                            .filter(([, count]) => (count as number) > 0)
+                            .sort((a, b) => (b[1] as number) - (a[1] as number))
+                            .map(([label, count], index) => ({ 
+                                label, 
+                                count: count as number, 
+                                color: STD_COLORS[(index + 5) % STD_COLORS.length],
+                                id: `oi_${label}`
+                            }))} 
                         onSliceClick={handleSliceClick}
+                        showCallout
                     />
                 </div>
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
@@ -1299,13 +1463,17 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                         <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่กราฟเพื่อดูรายชื่อ</span>
                     </h3>
                     <DonutChart 
-                        data={Object.entries(stats.tbBreakdown).map(([label, count], index) => ({ 
-                            label, 
-                            count: count as number, 
-                            color: STD_COLORS[(index + 3) % STD_COLORS.length],
-                            id: `tb_${label}`
-                        })).filter(d => d.count > 0)} 
+                        data={Object.entries(stats.tbBreakdown)
+                            .filter(([, count]) => (count as number) > 0)
+                            .sort((a, b) => (b[1] as number) - (a[1] as number))
+                            .map(([label, count], index) => ({ 
+                                label, 
+                                count: count as number, 
+                                color: STD_COLORS[(index + 3) % STD_COLORS.length],
+                                id: `tb_${label}`
+                            }))} 
                         onSliceClick={handleSliceClick}
+                        showCallout
                     />
                 </div>
             </div>

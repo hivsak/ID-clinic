@@ -4,7 +4,7 @@ import { isDbConfigured, pool } from './db';
 export type LoadingAnimationType =
   | 'three-dots'
   | 'bouncing-dots'
-  | 'pulse-dots'
+  | 'atom'
   | 'square-grid'
   | 'ring-spinner'
   | 'arc-spinner'
@@ -26,7 +26,7 @@ export interface LoadingAnimationOption {
 export const LOADING_ANIMATION_OPTIONS: LoadingAnimationOption[] = [
   { id: 'three-dots', name: 'Three Dots' },
   { id: 'bouncing-dots', name: 'Bouncing Dots' },
-  { id: 'pulse-dots', name: 'Pulse Dots' },
+  { id: 'atom', name: 'Atom' },
   { id: 'square-grid', name: 'Square Grid' },
   { id: 'ring-spinner', name: 'Ring Spinner' },
   { id: 'arc-spinner', name: 'Arc Spinner' },
@@ -83,6 +83,9 @@ const writeLocalCache = (type: LoadingAnimationType): void => {
 export const getLoadingAnimationPreference = (): LoadingAnimationType => {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'pulse-dots') {
+      return 'atom';
+    }
     if (saved && VALID_IDS.has(saved)) {
       return saved as LoadingAnimationType;
     }
@@ -114,7 +117,8 @@ export const syncLoadingAnimationPreference = async (): Promise<LoadingAnimation
       return getLoadingAnimationPreference();
     }
 
-    const dbValue = res.rows[0]?.setting_value;
+    const rawDbValue = res.rows[0]?.setting_value;
+    const dbValue = rawDbValue === 'pulse-dots' ? 'atom' : rawDbValue;
     if (typeof dbValue === 'string' && VALID_IDS.has(dbValue)) {
       const validated = dbValue as LoadingAnimationType;
       if (validated !== localCurrent) {

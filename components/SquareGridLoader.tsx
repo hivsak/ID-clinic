@@ -63,6 +63,13 @@ const CELL_ANIM_CLASSES = [
 
 const RADIAL_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
 const SUNBURST_ANGLES = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
+const ATOM_ORBIT_CW = 'M 2.2,12 A 9.8,4.1 0 0,1 21.8,12 A 9.8,4.1 0 0,1 2.2,12';
+const ATOM_ORBIT_CCW = 'M 21.8,12 A 9.8,4.1 0 0,0 2.2,12 A 9.8,4.1 0 0,0 21.8,12';
+const ATOM_SHELLS = [
+  { angle: -30, path: ATOM_ORBIT_CW, dur: '1.55s', begins: ['0s', '-0.775s'] },
+  { angle: 30, path: ATOM_ORBIT_CCW, dur: '1.85s', begins: ['-0.3s', '-1.225s'] },
+  { angle: 90, path: ATOM_ORBIT_CW, dur: '2.15s', begins: ['-0.5s', '-1.575s'] },
+];
 
 export const SquareGridLoader: React.FC<SquareGridLoaderProps> = ({
   size = 'md',
@@ -97,16 +104,63 @@ export const SquareGridLoader: React.FC<SquareGridLoaderProps> = ({
         );
       }
 
-      case 'pulse-dots': {
-        const s = DOTS_3_SIZE_CLASSES[size];
+      case 'atom':
         return (
-          <span className={`inline-flex ${s.container}`}>
-            <span className={`block bg-current ld-pulse-dot-0 ${s.dot}`} />
-            <span className={`block bg-current ld-pulse-dot-1 ${s.dot}`} />
-            <span className={`block bg-current ld-pulse-dot-2 ${s.dot}`} />
-          </span>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            className={SVG_SQUARE_SIZE[size]}
+            aria-hidden="true"
+          >
+            {ATOM_SHELLS.map((shell) => (
+              <g key={shell.angle} transform={`rotate(${shell.angle} 12 12)`}>
+                <path
+                  d={ATOM_ORBIT_CW}
+                  stroke="currentColor"
+                  strokeWidth="1.05"
+                  strokeOpacity="0.32"
+                />
+                {shell.begins.map((beginOffset, eIdx) => (
+                  <circle
+                    key={eIdx}
+                    r={eIdx === 0 ? '1.35' : '1.15'}
+                    fill="currentColor"
+                    fillOpacity={eIdx === 0 ? '1' : '0.88'}
+                  >
+                    <animateMotion
+                      dur={shell.dur}
+                      begin={beginOffset}
+                      repeatCount="indefinite"
+                      path={shell.path}
+                    />
+                  </circle>
+                ))}
+              </g>
+            ))}
+            <circle
+              cx="12"
+              cy="12"
+              r="3.1"
+              fill="currentColor"
+              fillOpacity="0.22"
+              className="ld-atom-halo"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="1.95"
+              fill="currentColor"
+              className="ld-atom-core"
+            />
+            <circle
+              cx="11.35"
+              cy="11.35"
+              r="0.55"
+              fill="white"
+              fillOpacity="0.65"
+            />
+          </svg>
         );
-      }
 
       case 'chasing-dots': {
         const s = DOTS_5_SIZE_CLASSES[size];

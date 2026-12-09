@@ -37,7 +37,10 @@ const DonutChart: React.FC<{
 
     const donutWrapRef = useRef<HTMLDivElement>(null);
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+    const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
     const [wrapRect, setWrapRect] = useState<DOMRect | null>(null);
+
+    const activeIndex = hoveredIndex !== null ? hoveredIndex : pinnedIndex;
 
     const updateRect = () => {
         if (donutWrapRef.current) {
@@ -46,7 +49,12 @@ const DonutChart: React.FC<{
     };
 
     useEffect(() => {
-        if (!showCallout || hoveredIndex === null) return;
+        setHoveredIndex(null);
+        setPinnedIndex(null);
+    }, [data.length, total]);
+
+    useEffect(() => {
+        if (!showCallout || activeIndex === null) return;
         updateRect();
         const handleReposition = () => updateRect();
         window.addEventListener('scroll', handleReposition, true);
@@ -55,7 +63,20 @@ const DonutChart: React.FC<{
             window.removeEventListener('scroll', handleReposition, true);
             window.removeEventListener('resize', handleReposition);
         };
-    }, [showCallout, hoveredIndex]);
+    }, [showCallout, activeIndex]);
+
+    useEffect(() => {
+        if (!showCallout || pinnedIndex === null) return;
+        const handleOutsidePointerDown = (e: PointerEvent) => {
+            if (donutWrapRef.current && !donutWrapRef.current.contains(e.target as Node)) {
+                setPinnedIndex(null);
+            }
+        };
+        document.addEventListener('pointerdown', handleOutsidePointerDown);
+        return () => {
+            document.removeEventListener('pointerdown', handleOutsidePointerDown);
+        };
+    }, [showCallout, pinnedIndex]);
 
     if (total === 0) {
         return (
@@ -99,17 +120,27 @@ const DonutChart: React.FC<{
             yRatio,
         };
 
-        const isHovered = showCallout && hoveredIndex === index;
-        const isDimmed = showCallout && hoveredIndex !== null && hoveredIndex !== index;
+        const isHovered = showCallout && activeIndex === index;
+        const isDimmed = showCallout && activeIndex !== null && activeIndex !== index;
 
-        const handleEnter = () => {
-            if (!showCallout) return;
+        const handlePointerEnter = (e: React.PointerEvent) => {
+            if (!showCallout || e.pointerType === 'touch') return;
             updateRect();
             setHoveredIndex(index);
         };
-        const handleLeave = () => {
-            if (!showCallout) return;
+        const handlePointerLeave = (e: React.PointerEvent) => {
+            if (!showCallout || e.pointerType === 'touch') return;
             setHoveredIndex((prev) => (prev === index ? null : prev));
+        };
+        const handleSliceTap = (e: React.MouseEvent) => {
+            e.stopPropagation();
+            if (!showCallout) {
+                if (item.id) onSliceClick?.(item.id);
+                return;
+            }
+            updateRect();
+            setHoveredIndex(null);
+            setPinnedIndex((prev) => (prev === index ? null : index));
         };
 
         if (percentage > 0.999) {
@@ -122,9 +153,9 @@ const DonutChart: React.FC<{
                     fill="none"
                     stroke={item.color}
                     strokeWidth={radius - innerRadius}
-                    onClick={() => item.id && onSliceClick?.(item.id)}
-                    onMouseEnter={handleEnter}
-                    onMouseLeave={handleLeave}
+                    onClick={handleSliceTap}
+                    onPointerEnter={handlePointerEnter}
+                    onPointerLeave={handlePointerLeave}
                     className="cursor-pointer transition-all duration-200"
                     style={{
                         opacity: isDimmed ? 0.55 : 1,
@@ -162,9 +193,9 @@ const DonutChart: React.FC<{
                 key={item.label}
                 d={pathData}
                 fill={item.color}
-                onClick={() => item.id && onSliceClick?.(item.id)}
-                onMouseEnter={handleEnter}
-                onMouseLeave={handleLeave}
+                onClick={handleSliceTap}
+                onPointerEnter={handlePointerEnter}
+                onPointerLeave={handlePointerLeave}
                 className={`transition-all duration-200 cursor-pointer ${!showCallout ? 'hover:opacity-80' : ''}`}
                 style={{
                     opacity: isDimmed ? 0.52 : 1,
@@ -178,7 +209,7 @@ const DonutChart: React.FC<{
         );
     });
 
-    const activeSlice = showCallout && hoveredIndex !== null ? sliceMetas[hoveredIndex] : undefined;
+    const activeSlice = showCallout && activeIndex !== null ? sliceMetas[activeIndex] : undefined;
 
     let calloutNode: React.ReactNode = null;
     if (activeSlice && wrapRect && typeof document !== 'undefined') {
@@ -258,19 +289,23 @@ const DonutChart: React.FC<{
                 {data.map((item, idx) => (
                     <button
                         key={item.label}
-                        onClick={() => item.id && onSliceClick?.(item.id)}
-                        onMouseEnter={() => {
-                            if (showCallout && item.count > 0) {
+                        onClick={() => {
+                            setHoveredIndex(null);
+                            setPinnedIndex(null);
+                            if (item.id) onSliceClick?.(item.id);
+                        }}
+                        onPointerEnter={(e) => {
+                            if (showCallout && item.count > 0 && e.pointerType !== 'touch') {
                                 updateRect();
                                 setHoveredIndex(idx);
                             }
                         }}
-                        onMouseLeave={() => {
-                            if (showCallout) {
+                        onPointerLeave={(e) => {
+                            if (showCallout && e.pointerType !== 'touch') {
                                 setHoveredIndex((prev) => (prev === idx ? null : prev));
                             }
                         }}
-                        className={`neu-donut-legend-btn flex justify-between items-center text-sm p-1.5 rounded-lg hover:bg-gray-50 transition-colors ${item.count === 0 ? 'opacity-40 grayscale' : ''}`}
+                        className={`neu-donut-legend-btn flex justify-between items-center text-sm p-1.5 rounded-lg hover:bg-gray-50 transition-colors cursor-pointer ${item.count === 0 ? 'opacity-40 grayscale' : ''}`}
                     >
                         <div className="flex items-center overflow-hidden">
                             <span className="w-3 h-3 rounded-full mr-2 flex-shrink-0" style={{ backgroundColor: item.color }}></span>
@@ -1370,7 +1405,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                      <div className="lg:col-span-2 bg-white p-8 rounded-2xl shadow-sm border border-gray-100 relative overflow-hidden">
                         <h3 className="text-lg font-bold text-gray-800 mb-6 flex items-center justify-between">
                             <span>สัดส่วนระยะเวลาเริ่มยา (Early vs Late)</span>
-                            <span className="text-xs font-normal text-gray-400 italic">คลิกที่กราฟเพื่อดูรายชื่อ</span>
+                            <span className="text-xs font-normal text-gray-400 italic">คลิกที่รายการสีเพื่อดูรายชื่อ</span>
                         </h3>
                         <DonutChart data={earlyArtChartData} onSliceClick={handleSliceClick} showCallout />
                      </div>
@@ -1407,7 +1442,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
                     <h3 className="text-lg font-bold text-gray-800 mb-6 pb-2 border-b flex items-center justify-between">
                         <span>สรุปสถานการณ์ HCV</span>
-                        <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่กราฟเพื่อดูรายชื่อ</span>
+                        <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่รายการสีเพื่อดูรายชื่อ</span>
                     </h3>
                     <DonutChart 
                         data={[
@@ -1425,7 +1460,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
                     <h3 className="text-lg font-bold text-gray-800 mb-6 pb-2 border-b flex items-center justify-between">
                         <span>สรุปสถานการณ์ Syphilis</span>
-                        <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่กราฟเพื่อดูรายชื่อ</span>
+                        <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่รายการสีเพื่อดูรายชื่อ</span>
                     </h3>
                     <DonutChart 
                         data={Object.entries(stats.std.syphilisBreakdown).map(([label, count], index) => ({ 
@@ -1441,7 +1476,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
                     <h3 className="text-lg font-bold text-gray-800 mb-6 pb-2 border-b flex items-center justify-between">
                         <span>สรุปการติดเชื้อฉวยโอกาส (OI)</span>
-                        <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่กราฟเพื่อดูรายชื่อ</span>
+                        <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่รายการสีเพื่อดูรายชื่อ</span>
                     </h3>
                     <DonutChart 
                         data={Object.entries(stats.oiBreakdown)
@@ -1460,7 +1495,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
                     <h3 className="text-lg font-bold text-gray-800 mb-6 pb-2 border-b flex items-center justify-between">
                         <span>รายละเอียดประเภทวัณโรค (TB)</span>
-                        <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่กราฟเพื่อดูรายชื่อ</span>
+                        <span className="text-[10px] font-normal text-gray-400 italic">คลิกที่รายการสีเพื่อดูรายชื่อ</span>
                     </h3>
                     <DonutChart 
                         data={Object.entries(stats.tbBreakdown)

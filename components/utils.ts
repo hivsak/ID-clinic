@@ -1,5 +1,5 @@
 import React from 'react';
-import { Patient, PatientStatus, HcvTest, HcvInfo } from '../types';
+import { Patient, PatientStatus, HcvTest, HcvInfo, MedicalEvent, MedicalEventType } from '../types';
 
 export const THAI_MONTHS = [
   'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
@@ -285,8 +285,9 @@ export const determineHcvStatus = (patient: Patient): { text: string; color: str
     return { text: 'ไม่มีข้อมูล', color: 'bg-slate-100 text-slate-600' };
 };
 
-export const KEY_POPULATION_UNKNOWN = '99. Unknown';
+export const KEY_POPULATION_GENERAL = '7. General population';
 export const KEY_POPULATION_YOUTH = '11. Youth (12-24 ปี)';
+export const KEY_POPULATION_UNKNOWN = '99. Unknown';
 
 export const KEY_POPULATION_OPTIONS: { code: string; value: string; label: string }[] = [
     { code: '1', value: '1. MSM', label: '1. MSM' },
@@ -305,6 +306,51 @@ export const KEY_POPULATION_OPTIONS: { code: string; value: string; label: strin
 ];
 
 const KEY_POPULATION_ORDER = new Map(KEY_POPULATION_OPTIONS.map((opt, idx) => [opt.value, idx]));
+
+const parseLocalCalendarDate = (dateStr?: string): Date | null => {
+    if (!dateStr) return null;
+    const isoMatch = typeof dateStr === 'string' ? dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+    const d = isoMatch
+        ? new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]))
+        : new Date(dateStr);
+    if (isNaN(d.getTime())) return null;
+    d.setHours(0, 0, 0, 0);
+    return d;
+};
+
+export const getHivDiagnosisDate = (medicalHistory?: MedicalEvent[]): string | undefined => {
+    if (!Array.isArray(medicalHistory) || medicalHistory.length === 0) return undefined;
+    const events = medicalHistory
+        .filter((e) => e.type === MedicalEventType.DIAGNOSIS && e.date)
+        .sort((a, b) => {
+            const da = parseLocalCalendarDate(a.date)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+            const db = parseLocalCalendarDate(b.date)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+            return da - db;
+        });
+    return events[0]?.date;
+};
+
+export const getAgeYearsAtDate = (dob?: string, referenceDate?: string): number | null => {
+    const birthDate = parseLocalCalendarDate(dob);
+    const refDate = parseLocalCalendarDate(referenceDate);
+    if (!birthDate || !refDate) return null;
+
+    let age = refDate.getFullYear() - birthDate.getFullYear();
+    const m = refDate.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) {
+        age--;
+    }
+    return age;
+};
+
+export const isYouthKeyPopulationAtDiagnosis = (
+    dob?: string,
+    medicalHistory?: MedicalEvent[]
+): boolean => {
+    const diagDate = getHivDiagnosisDate(medicalHistory);
+    const age = getAgeYearsAtDate(dob, diagDate);
+    return age !== null && age >= 12 && age <= 24;
+};
 
 export const getKeyPopulationOptionsBySex = (sex?: string) => {
     if (sex === 'ชาย') {
@@ -327,73 +373,94 @@ export const sanitizeKeyPopulationForSex = (values?: string[], sex?: string): st
     );
 };
 
+export const normalizeKeyPopulation = (
+    values?: string[],
+    sex?: string,
+    dob?: string,
+    medicalHistory?: MedicalEvent[]
+): string[] => {
+    const allowed = new Set(getKeyPopulationOptionsBySex(sex).map((o) => o.value));
+    const isYouth = isYouthKeyPopulationAtDiagnosis(dob, medicalHistory);
+
+    let list = Array.isArray(values)
+        ? Array.from(new Set(values.filter((v) => allowed.has(v) && v !== KEY_POPULATION_YOUTH)))
+        : [];
+
+    if (isYouth) {
+        list.push(KEY_POPULATION_YOUTH);
+    }
+
+    const hasSpecificKeyPop = list.some(
+        (v) => v !== KEY_POPULATION_GENERAL && v !== KEY_POPULATION_UNKNOWN
+    );
+
+    if (hasSpecificKeyPop) {
+        list = list.filter(
+            (v) => v !== KEY_POPULATION_GENERAL && v !== KEY_POPULATION_UNKNOWN
+        );
+    } else if (list.includes(KEY_POPULATION_GENERAL) && list.includes(KEY_POPULATION_UNKNOWN)) {
+        list = list.filter((v) => v !== KEY_POPULATION_UNKNOWN);
+    }
+
+    return list.sort(
+        (a, b) => (KEY_POPULATION_ORDER.get(a) ?? 999) - (KEY_POPULATION_ORDER.get(b) ?? 999)
+    );
+};
+
 export const toggleKeyPopulationSelection = (
     current: string[] | undefined,
     value: string,
     checked: boolean,
-    sex?: string
+    sex?: string,
+    dob?: string,
+    medicalHistory?: MedicalEvent[]
 ): string[] => {
-    const clean = sanitizeKeyPopulationForSex(current, sex);
+    const clean = normalizeKeyPopulation(current, sex, dob, medicalHistory);
+    if (value === KEY_POPULATION_YOUTH) {
+        return clean;
+    }
     if (!checked) {
-        return clean.filter((v) => v !== value);
+        return normalizeKeyPopulation(
+            clean.filter((v) => v !== value),
+            sex,
+            dob,
+            medicalHistory
+        );
     }
     if (value === KEY_POPULATION_UNKNOWN) {
-        if (clean.some((v) => v !== KEY_POPULATION_UNKNOWN)) {
+        if (clean.length > 0) {
             return clean;
         }
         return [KEY_POPULATION_UNKNOWN];
     }
-    if (clean.includes(KEY_POPULATION_UNKNOWN)) {
-        return clean;
-    }
-    return sanitizeKeyPopulationForSex([...clean, value], sex);
-};
-
-export const getAgeYearsFromDob = (dob?: string): number | null => {
-    if (!dob) return null;
-    let birthDate: Date;
-    const isoMatch = typeof dob === 'string' ? dob.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
-    if (isoMatch) {
-        birthDate = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
-    } else {
-        birthDate = new Date(dob);
-    }
-    if (isNaN(birthDate.getTime())) return null;
-
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const m = today.getMonth() - birthDate.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-        age--;
-    }
-    return age;
-};
-
-export const isYouthKeyPopulationAge = (dob?: string): boolean => {
-    const age = getAgeYearsFromDob(dob);
-    return age !== null && age >= 12 && age <= 24;
-};
-
-export const applyAutoYouthKeyPopulation = (
-    current: string[] | undefined,
-    nextDob?: string,
-    prevDob?: string,
-    sex?: string
-): string[] => {
-    const clean = sanitizeKeyPopulationForSex(current, sex);
-    const nextIsYouth = isYouthKeyPopulationAge(nextDob);
-    const prevIsYouth = isYouthKeyPopulationAge(prevDob);
-
-    if (nextIsYouth) {
-        if (clean.includes(KEY_POPULATION_UNKNOWN)) {
+    if (value === KEY_POPULATION_GENERAL) {
+        if (clean.length > 0) {
             return clean;
         }
-        return sanitizeKeyPopulationForSex([...clean, KEY_POPULATION_YOUTH], sex);
+        return [KEY_POPULATION_GENERAL];
+    }
+    if (clean.includes(KEY_POPULATION_GENERAL) || clean.includes(KEY_POPULATION_UNKNOWN)) {
+        return clean;
+    }
+    return normalizeKeyPopulation([...clean, value], sex, dob, medicalHistory);
+};
+
+export const isKeyPopulationOptionDisabled = (
+    selectedList: string[],
+    optValue: string
+): boolean => {
+    if (optValue === KEY_POPULATION_YOUTH) {
+        return true;
+    }
+    if (selectedList.includes(optValue)) {
+        return false;
+    }
+    const hasGeneral = selectedList.includes(KEY_POPULATION_GENERAL);
+    const hasUnknown = selectedList.includes(KEY_POPULATION_UNKNOWN);
+
+    if (optValue === KEY_POPULATION_GENERAL || optValue === KEY_POPULATION_UNKNOWN) {
+        return selectedList.length > 0;
     }
 
-    if (prevIsYouth && !nextIsYouth) {
-        return clean.filter((v) => v !== KEY_POPULATION_YOUTH);
-    }
-
-    return clean;
+    return hasGeneral || hasUnknown;
 };

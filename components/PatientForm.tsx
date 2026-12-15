@@ -2,8 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Patient, PatientStatus } from '../types';
 import {
-    KEY_POPULATION_UNKNOWN,
-    applyAutoYouthKeyPopulation,
+    KEY_POPULATION_YOUTH,
     calculateAgeBreakdown,
     calculateDobFromAge,
     calculatePatientStatus,
@@ -11,8 +10,9 @@ import {
     formatThaiPhoneNumber,
     getKeyPopulationOptionsBySex,
     inputClass,
+    isKeyPopulationOptionDisabled,
     labelClass,
-    sanitizeKeyPopulationForSex,
+    normalizeKeyPopulation,
     toggleKeyPopulationSelection,
 } from './utils';
 import { ThaiAddressSelector } from './ThaiAddressSelector';
@@ -105,7 +105,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
         }
 
         if (updates.sex !== undefined) {
-            updates.keyPopulation = sanitizeKeyPopulationForSex(formData.keyPopulation, updates.sex);
+            updates.keyPopulation = normalizeKeyPopulation(formData.keyPopulation, updates.sex, formData.dob);
         }
 
         setFormData(prev => ({ ...prev, ...updates }));
@@ -114,7 +114,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
     const handleKeyPopulationToggle = (value: string, checked: boolean) => {
         setFormData(prev => ({
             ...prev,
-            keyPopulation: toggleKeyPopulationSelection(prev.keyPopulation, value, checked, prev.sex),
+            keyPopulation: toggleKeyPopulationSelection(prev.keyPopulation, value, checked, prev.sex, prev.dob),
         }));
     };
 
@@ -143,7 +143,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
         setFormData(prev => ({
             ...prev,
             dob: val,
-            keyPopulation: applyAutoYouthKeyPopulation(prev.keyPopulation, val, prev.dob, prev.sex),
+            keyPopulation: normalizeKeyPopulation(prev.keyPopulation, prev.sex, val),
         }));
         const breakdown = calculateAgeBreakdown(val);
         setAge(breakdown);
@@ -156,7 +156,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
         setFormData(prev => ({
             ...prev,
             dob,
-            keyPopulation: applyAutoYouthKeyPopulation(prev.keyPopulation, dob, prev.dob, prev.sex),
+            keyPopulation: normalizeKeyPopulation(prev.keyPopulation, prev.sex, dob),
         }));
     };
 
@@ -168,7 +168,8 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
             return;
         }
         const cleanPhone = (formData.phone || '').replace(/\D/g, '').slice(0, 10);
-        onSave({ ...formData, cid: cleanCid, phone: cleanPhone });
+        const normalizedKeyPopulation = normalizeKeyPopulation(formData.keyPopulation, formData.sex, formData.dob);
+        onSave({ ...formData, cid: cleanCid, phone: cleanPhone, keyPopulation: normalizedKeyPopulation });
     };
 
     return (
@@ -337,23 +338,49 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
                     </div>
                     {(() => {
                         const availableOptions = getKeyPopulationOptionsBySex(formData.sex);
-                        const selectedList = sanitizeKeyPopulationForSex(formData.keyPopulation, formData.sex);
-                        const hasUnknown = selectedList.includes(KEY_POPULATION_UNKNOWN);
-                        const hasOther = selectedList.some((v) => v !== KEY_POPULATION_UNKNOWN);
+                        const selectedList = normalizeKeyPopulation(formData.keyPopulation, formData.sex, formData.dob);
 
                         return (
                             <div className="mt-6 pt-5 border-t border-slate-200/80">
                                 <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
                                     <label className={labelClass}>Key population</label>
                                     <span className="text-xs text-slate-500">
-                                        เลือกได้มากกว่า 1 ข้อ (หากเลือก Unknown จะเลือกข้ออื่นไม่ได้)
+                                        เลือกได้มากกว่า 1 ข้อ (11. Youth คำนวณอัตโนมัติจากวันเกิดและวันที่วินิจฉัย HIV)
                                     </span>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                                     {availableOptions.map((opt) => {
                                         const isChecked = selectedList.includes(opt.value);
-                                        const isUnknownOpt = opt.value === KEY_POPULATION_UNKNOWN;
-                                        const isDisabled = !isChecked && (isUnknownOpt ? hasOther : hasUnknown);
+                                        const isYouthOpt = opt.value === KEY_POPULATION_YOUTH;
+                                        const isDisabled = !isYouthOpt && isKeyPopulationOptionDisabled(selectedList, opt.value);
+
+                                        if (isYouthOpt) {
+                                            return (
+                                                <label
+                                                    key={opt.value}
+                                                    onClick={(e) => e.preventDefault()}
+                                                    title="คำนวณอัตโนมัติจากวันเกิดและวันที่วินิจฉัย HIV"
+                                                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md border text-sm transition-colors cursor-default select-none ${
+                                                        isChecked
+                                                            ? 'bg-emerald-50 border-emerald-400 text-emerald-900 font-medium'
+                                                            : 'border-slate-200/90 text-slate-700 bg-white'
+                                                    }`}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={isChecked}
+                                                        readOnly
+                                                        tabIndex={-1}
+                                                        aria-disabled="true"
+                                                        onClick={(e) => e.preventDefault()}
+                                                        onChange={() => {}}
+                                                        className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-0 shrink-0 pointer-events-none"
+                                                    />
+                                                    <span className="leading-snug">{opt.label}</span>
+                                                </label>
+                                            );
+                                        }
+
                                         return (
                                             <label
                                                 key={opt.value}

@@ -19,7 +19,7 @@ import {
     syncUiThemePreference,
     useUiThemePreference,
 } from '../services/uiPreference';
-import { calculateAge, determineHbvStatus, determineHcvStatus } from './utils';
+import { calculateAge, determineHbvStatus, determineHcvStatus, normalizeKeyPopulation } from './utils';
 import { MedicalEventType, Patient } from '../types';
 import { DateInput } from './DateInput';
 
@@ -401,7 +401,7 @@ export const Settings: React.FC = () => {
                     Phone: safeStr(p.phone),
                     Status: safeStr(p.status),
                     Risk_Behavior: safeStr(p.riskBehavior),
-                    Key_Population: Array.isArray(p.keyPopulation) ? p.keyPopulation.join(', ') : '',
+                    Key_Population: normalizeKeyPopulation(p.keyPopulation, p.sex, p.dob, p.medicalHistory).join(', '),
                     Occupation: safeStr(p.occupation),
                     Address_Detail: safeStr(p.address),
                     Subdistrict: safeStr(p.subdistrict),

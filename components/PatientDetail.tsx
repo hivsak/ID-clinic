@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Patient, MedicalEvent } from '../types';
 import { ChevronLeftIcon, PrepPepIcon, ActivityIcon, BeakerIcon } from './icons';
-import { calculateAge } from './utils';
+import { calculateAge, normalizeKeyPopulation } from './utils';
 
 // Import tab components
 import { GeneralInfoTab } from './tabs/GeneralInfoTab';
@@ -50,6 +50,13 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
     if (eventData.type === 'DIAGNOSIS' && eventData.details) {
       updatedPatient.สถานที่เริ่มการรักษาครั้งแรก = eventData.details['สถานที่เริ่มการรักษาครั้งแรก'];
     }
+
+    updatedPatient.keyPopulation = normalizeKeyPopulation(
+      updatedPatient.keyPopulation,
+      updatedPatient.sex,
+      updatedPatient.dob,
+      newHistory
+    );
 
     handleUpdatePatient({ ...updatedPatient, medicalHistory: newHistory });
   };
@@ -113,7 +120,13 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
     // Default: Delete from Medical History (includes HIV, TPT, OI, etc.)
     const currentHistory = patient.medicalHistory || [];
     const newHistory = currentHistory.filter(e => e.id !== eventId);
-    onUpdate({ ...patient, medicalHistory: newHistory });
+    const nextKeyPopulation = normalizeKeyPopulation(
+      patient.keyPopulation,
+      patient.sex,
+      patient.dob,
+      newHistory
+    );
+    onUpdate({ ...patient, medicalHistory: newHistory, keyPopulation: nextKeyPopulation });
   };
 
   const tabs = [

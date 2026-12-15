@@ -284,3 +284,66 @@ export const determineHcvStatus = (patient: Patient): { text: string; color: str
     // Default/Unknown case
     return { text: 'ไม่มีข้อมูล', color: 'bg-slate-100 text-slate-600' };
 };
+
+export const KEY_POPULATION_UNKNOWN = '99. Unknown';
+
+export const KEY_POPULATION_OPTIONS: { code: string; value: string; label: string }[] = [
+    { code: '1', value: '1. MSM', label: '1. MSM' },
+    { code: '2', value: '2. Transgender', label: '2. Transgender' },
+    { code: '3', value: '3. Male Sex worker', label: '3. Male Sex worker' },
+    { code: '4', value: '4. Transgender Sex worker', label: '4. Transgender Sex worker' },
+    { code: '5', value: '5. Female Sex worker', label: '5. Female Sex worker' },
+    { code: '6', value: '6. People Who Inject Drugs', label: '6. People Who Inject Drugs' },
+    { code: '7', value: '7. General population', label: '7. General population' },
+    { code: '8', value: '8. Regular Partner of Key population', label: '8. Regular Partner of Key population' },
+    { code: '9', value: '9. Migrant (ผู้อพยพ)', label: '9. Migrant (ผู้อพยพ)' },
+    { code: '10', value: '10. Prisoner', label: '10. Prisoner' },
+    { code: '11', value: '11. Youth (12-24 ปี)', label: '11. Youth (12-24 ปี)' },
+    { code: '12', value: '12. Partner of HIV positive', label: '12. Partner of HIV positive' },
+    { code: '99', value: '99. Unknown', label: '99. Unknown' },
+];
+
+const KEY_POPULATION_ORDER = new Map(KEY_POPULATION_OPTIONS.map((opt, idx) => [opt.value, idx]));
+
+export const getKeyPopulationOptionsBySex = (sex?: string) => {
+    if (sex === 'ชาย') {
+        return KEY_POPULATION_OPTIONS.filter((opt) => opt.value !== '5. Female Sex worker');
+    }
+    if (sex === 'หญิง') {
+        return KEY_POPULATION_OPTIONS.filter(
+            (opt) => opt.value !== '1. MSM' && opt.value !== '3. Male Sex worker'
+        );
+    }
+    return KEY_POPULATION_OPTIONS;
+};
+
+export const sanitizeKeyPopulationForSex = (values?: string[], sex?: string): string[] => {
+    if (!Array.isArray(values) || values.length === 0) return [];
+    const allowed = new Set(getKeyPopulationOptionsBySex(sex).map((o) => o.value));
+    const unique = Array.from(new Set(values.filter((v) => allowed.has(v))));
+    return unique.sort(
+        (a, b) => (KEY_POPULATION_ORDER.get(a) ?? 999) - (KEY_POPULATION_ORDER.get(b) ?? 999)
+    );
+};
+
+export const toggleKeyPopulationSelection = (
+    current: string[] | undefined,
+    value: string,
+    checked: boolean,
+    sex?: string
+): string[] => {
+    const clean = sanitizeKeyPopulationForSex(current, sex);
+    if (!checked) {
+        return clean.filter((v) => v !== value);
+    }
+    if (value === KEY_POPULATION_UNKNOWN) {
+        if (clean.some((v) => v !== KEY_POPULATION_UNKNOWN)) {
+            return clean;
+        }
+        return [KEY_POPULATION_UNKNOWN];
+    }
+    if (clean.includes(KEY_POPULATION_UNKNOWN)) {
+        return clean;
+    }
+    return sanitizeKeyPopulationForSex([...clean, value], sex);
+};

@@ -166,6 +166,7 @@ export interface Patient {
   dob?: string; // ISO date string e.g., "1980-05-15"
   sex?: string;
   riskBehavior?: string;
+  keyPopulation?: string[];
   status: PatientStatus;
   registrationDate?: string; // ISO date string
   nextAppointmentDate?: string; // ISO date string

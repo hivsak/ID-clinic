@@ -4,6 +4,20 @@ import { Patient, PatientStatus, MedicalEvent, MedicalEventType, PregnancyRecord
 import { toLocalISOString } from '../components/utils';
 
 // --- Helper ---
+let ensureKeyPopulationColPromise: Promise<void> | null = null;
+const ensurePatientsKeyPopulationColumn = async (): Promise<void> => {
+    if (!ensureKeyPopulationColPromise) {
+        ensureKeyPopulationColPromise = pool
+            .query(`ALTER TABLE public.patients ADD COLUMN IF NOT EXISTS key_population JSONB DEFAULT '[]'::jsonb;`)
+            .then(() => undefined)
+            .catch((err) => {
+                ensureKeyPopulationColPromise = null;
+                console.warn('Could not ensure key_population column:', err);
+            });
+    }
+    return ensureKeyPopulationColPromise;
+};
+
 const groupBy = (arr: any[], key: string) => {
     return arr.reduce((acc, item) => {
         (acc[item[key]] = acc[item[key]] || []).push(item);
@@ -24,6 +38,7 @@ const mapRowToPatient = (row: any): Patient => ({
     dob: row.dob ? toLocalISOString(row.dob) : undefined,
     sex: row.sex || '',
     riskBehavior: row.risk_behavior || '',
+    keyPopulation: Array.isArray(row.key_population) ? row.key_population : [],
     status: row.status as PatientStatus,
     registrationDate: row.registration_date ? toLocalISOString(row.registration_date) : undefined,
     nextAppointmentDate: row.next_appointment_date ? toLocalISOString(row.next_appointment_date) : undefined,
@@ -71,6 +86,7 @@ const mapMedicalEvent = (row: any): MedicalEvent => ({
 // --- API Functions ---
 
 export const getPatients = async (): Promise<Patient[]> => {
+    await ensurePatientsKeyPopulationColumn();
     const client = await pool.connect();
     try {
         // 1. Fetch Patients
@@ -210,6 +226,7 @@ export const getPatients = async (): Promise<Patient[]> => {
 
 export const getPatientById = async (id: number): Promise<Patient | null> => {
     try {
+        await ensurePatientsKeyPopulationColumn();
         // Reuse getPatients logic but filtered (or keep specific optimized query for single item)
         
         // 1. Fetch Patient Core
@@ -336,19 +353,20 @@ const dateOrNull = (d: any) => d && d !== '' ? d : null;
 // Create a new patient
 export const createPatient = async (data: any): Promise<number> => {
     try {
+        await ensurePatientsKeyPopulationColumn();
         const res = await pool.query(`
             INSERT INTO public.patients (
                 hn, nap_id, title, first_name, last_name, dob, sex, risk_behavior,
                 status, registration_date, next_appointment_date, occupation, partner_status, partner_hiv_status,
                 address, district, subdistrict, province, phone, healthcare_scheme,
                 referral_type, referred_from, referral_date, refer_out_date, refer_out_location, death_date, cause_of_death,
-                underlying_diseases, cid, hiv_treatment_start_location
+                underlying_diseases, cid, hiv_treatment_start_location, key_population
             ) VALUES (
                 $1, $2, $3, $4, $5, $6, $7, $8,
                 $9, $10, $11, $12, $13, $14,
                 $15, $16, $17, $18, $19, $20,
                 $21, $22, $23, $24, $25, $26, $27,
-                $28, $29, $30
+                $28, $29, $30, $31
             ) RETURNING id
         `, [
             data.hn, data.napId, data.title, data.firstName, data.lastName, dateOrNull(data.dob), data.sex, data.riskBehavior,
@@ -357,7 +375,8 @@ export const createPatient = async (data: any): Promise<number> => {
             data.referralType, data.referredFrom, dateOrNull(data.referralDate),
             dateOrNull(data.referOutDate), data.referOutLocation, dateOrNull(data.deathDate), data.causeOfDeath,
             JSON.stringify(data.underlyingDiseases || []), data.cid || null,
-            data.สถานที่เริ่มการรักษาครั้งแรก
+            data.สถานที่เริ่มการรักษาครั้งแรก,
+            JSON.stringify(data.keyPopulation || [])
         ]);
         return res.rows[0].id;
     } catch (error: any) {
@@ -377,6 +396,7 @@ export const createPatient = async (data: any): Promise<number> => {
 
 // Update patient and sync all sub-records
 export const updatePatient = async (patient: Patient): Promise<void> => {
+    await ensurePatientsKeyPopulationColumn();
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -392,8 +412,9 @@ export const updatePatient = async (patient: Patient): Promise<void> => {
                 refer_out_date=$25, refer_out_location=$26, death_date=$27, cause_of_death=$28,
                 underlying_diseases=$29, cid=$30,
                 hiv_treatment_start_location=$31,
+                key_population=$32,
                 updated_at=CURRENT_TIMESTAMP
-            WHERE id=$32
+            WHERE id=$33
         `, [
             patient.hn, patient.napId, patient.title, patient.firstName, patient.lastName, dateOrNull(patient.dob), patient.sex, patient.riskBehavior,
             patient.status, dateOrNull(patient.nextAppointmentDate), patient.occupation, patient.partnerStatus, patient.partnerHivStatus,
@@ -403,6 +424,7 @@ export const updatePatient = async (patient: Patient): Promise<void> => {
             dateOrNull(patient.referOutDate), patient.referOutLocation, dateOrNull(patient.deathDate), patient.causeOfDeath,
             JSON.stringify(patient.underlyingDiseases || []), patient.cid || null,
             patient.สถานที่เริ่มการรักษาครั้งแรก,
+            JSON.stringify(patient.keyPopulation || []),
             patient.id
         ]);
 

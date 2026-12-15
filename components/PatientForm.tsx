@@ -1,7 +1,19 @@
 
 import React, { useState, useEffect } from 'react';
 import { Patient, PatientStatus } from '../types';
-import { calculateAgeBreakdown, calculateDobFromAge, calculatePatientStatus, formatThaiCitizenId, formatThaiPhoneNumber, inputClass, labelClass } from './utils';
+import {
+    KEY_POPULATION_UNKNOWN,
+    calculateAgeBreakdown,
+    calculateDobFromAge,
+    calculatePatientStatus,
+    formatThaiCitizenId,
+    formatThaiPhoneNumber,
+    getKeyPopulationOptionsBySex,
+    inputClass,
+    labelClass,
+    sanitizeKeyPopulationForSex,
+    toggleKeyPopulationSelection,
+} from './utils';
 import { ThaiAddressSelector } from './ThaiAddressSelector';
 import { DateInput } from './DateInput';
 import { HospitalSearchableSelect } from './HospitalSearchableSelect';
@@ -25,6 +37,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
         dob: '',
         sex: '',
         riskBehavior: '', 
+        keyPopulation: [],
         status: PatientStatus.ACTIVE, 
         occupation: '',
         partnerStatus: '', 
@@ -90,7 +103,18 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
             updates.referralDate = '';
         }
 
+        if (updates.sex !== undefined) {
+            updates.keyPopulation = sanitizeKeyPopulationForSex(formData.keyPopulation, updates.sex);
+        }
+
         setFormData(prev => ({ ...prev, ...updates }));
+    };
+
+    const handleKeyPopulationToggle = (value: string, checked: boolean) => {
+        setFormData(prev => ({
+            ...prev,
+            keyPopulation: toggleKeyPopulationSelection(prev.keyPopulation, value, checked, prev.sex),
+        }));
     };
 
     const handleHospitalSelect = (field: 'referredFrom' | 'referOutLocation', value: string) => {
@@ -302,6 +326,51 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
                             </select>
                         </div>
                     </div>
+                    {(() => {
+                        const availableOptions = getKeyPopulationOptionsBySex(formData.sex);
+                        const selectedList = sanitizeKeyPopulationForSex(formData.keyPopulation, formData.sex);
+                        const hasUnknown = selectedList.includes(KEY_POPULATION_UNKNOWN);
+                        const hasOther = selectedList.some((v) => v !== KEY_POPULATION_UNKNOWN);
+
+                        return (
+                            <div className="mt-6 pt-5 border-t border-slate-200/80">
+                                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                                    <label className={labelClass}>Key population</label>
+                                    <span className="text-xs text-slate-500">
+                                        เลือกได้มากกว่า 1 ข้อ (หากเลือก Unknown จะเลือกข้ออื่นไม่ได้)
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                    {availableOptions.map((opt) => {
+                                        const isChecked = selectedList.includes(opt.value);
+                                        const isUnknownOpt = opt.value === KEY_POPULATION_UNKNOWN;
+                                        const isDisabled = !isChecked && (isUnknownOpt ? hasOther : hasUnknown);
+                                        return (
+                                            <label
+                                                key={opt.value}
+                                                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md border text-sm transition-colors ${
+                                                    isDisabled
+                                                        ? 'opacity-45 cursor-not-allowed bg-slate-100/70 border-slate-200 text-slate-400'
+                                                        : isChecked
+                                                        ? 'cursor-pointer bg-emerald-50 border-emerald-400 text-emerald-900 font-medium'
+                                                        : 'cursor-pointer border-slate-200/90 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40'
+                                                }`}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    disabled={isDisabled}
+                                                    onChange={(e) => handleKeyPopulationToggle(opt.value, e.target.checked)}
+                                                    className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 shrink-0 disabled:cursor-not-allowed"
+                                                />
+                                                <span className="leading-snug">{opt.label}</span>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </div>
 
                 <div className="bg-white p-6 rounded-lg shadow-sm mb-6">

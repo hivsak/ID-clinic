@@ -401,6 +401,7 @@ export const Settings: React.FC = () => {
                     Phone: safeStr(p.phone),
                     Status: safeStr(p.status),
                     Risk_Behavior: safeStr(p.riskBehavior),
+                    Key_Population: Array.isArray(p.keyPopulation) ? p.keyPopulation.join(', ') : '',
                     Occupation: safeStr(p.occupation),
                     Address_Detail: safeStr(p.address),
                     Subdistrict: safeStr(p.subdistrict),

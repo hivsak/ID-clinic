@@ -4,6 +4,7 @@ import { Patient, PatientStatus } from '../../types';
 import {
     DisplayField,
     KEY_POPULATION_UNKNOWN,
+    applyAutoYouthKeyPopulation,
     calculateAgeBreakdown,
     calculateDobFromAge,
     calculatePatientStatus,
@@ -12,6 +13,7 @@ import {
     formatThaiPhoneNumber,
     getKeyPopulationOptionsBySex,
     inputClass,
+    isYouthKeyPopulationAge,
     labelClass,
     sanitizeKeyPopulationForSex,
     toggleKeyPopulationSelection,
@@ -42,9 +44,25 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
         if (editSection === null) {
             setFormData(patient);
         } else {
-            if (!formData.referralType) {
-                setFormData(prev => ({ ...prev, referralType: 'มหาสารคาม' }));
-            }
+            setFormData(prev => {
+                const next = { ...prev };
+                if (!next.referralType) {
+                    next.referralType = 'มหาสารคาม';
+                }
+                if (
+                    editSection === 'MED' &&
+                    (!patient.keyPopulation || patient.keyPopulation.length === 0) &&
+                    isYouthKeyPopulationAge(patient.dob)
+                ) {
+                    next.keyPopulation = applyAutoYouthKeyPopulation(
+                        next.keyPopulation,
+                        patient.dob,
+                        undefined,
+                        next.sex
+                    );
+                }
+                return next;
+            });
             setAge(calculateAgeBreakdown(patient.dob));
             setIsDeceased(!!patient.deathDate);
         }
@@ -122,7 +140,11 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
 
     const handleDobChange = (e: { target: { value: string } }) => {
         const val = e.target.value;
-        setFormData(prev => ({ ...prev, dob: val }));
+        setFormData(prev => ({
+            ...prev,
+            dob: val,
+            keyPopulation: applyAutoYouthKeyPopulation(prev.keyPopulation, val, prev.dob, prev.sex),
+        }));
         setAge(calculateAgeBreakdown(val));
     };
 
@@ -130,7 +152,11 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
         const newAge = { ...age, [field]: val };
         setAge(newAge);
         const dob = calculateDobFromAge(newAge.years, newAge.months, newAge.days);
-        setFormData(prev => ({ ...prev, dob }));
+        setFormData(prev => ({
+            ...prev,
+            dob,
+            keyPopulation: applyAutoYouthKeyPopulation(prev.keyPopulation, dob, prev.dob, prev.sex),
+        }));
     };
 
     const handleDeceasedChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -164,15 +190,16 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
         const cleanPhone = (base.phone || '').replace(/\D/g, '').slice(0, 10);
 
         const nextSex = imported.sex || base.sex || '';
+        const nextDob = imported.dob || base.dob || '';
         const merged: Patient = {
             ...base,
             cid: cleanCid,
             title: imported.title || base.title || '',
             firstName: imported.firstName || base.firstName || '',
             lastName: imported.lastName || base.lastName || '',
-            dob: imported.dob || base.dob || '',
+            dob: nextDob,
             sex: nextSex,
-            keyPopulation: sanitizeKeyPopulationForSex(base.keyPopulation, nextSex),
+            keyPopulation: applyAutoYouthKeyPopulation(base.keyPopulation, nextDob, base.dob, nextSex),
             province: imported.province || base.province || '',
             district: imported.district || base.district || '',
             subdistrict: imported.subdistrict || base.subdistrict || '',

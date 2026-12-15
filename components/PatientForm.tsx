@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Patient, PatientStatus } from '../types';
 import {
     KEY_POPULATION_UNKNOWN,
+    applyAutoYouthKeyPopulation,
     calculateAgeBreakdown,
     calculateDobFromAge,
     calculatePatientStatus,
@@ -139,7 +140,11 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
 
     const handleDobChange = (e: { target: { value: string } }) => {
         const val = e.target.value;
-        setFormData(prev => ({ ...prev, dob: val }));
+        setFormData(prev => ({
+            ...prev,
+            dob: val,
+            keyPopulation: applyAutoYouthKeyPopulation(prev.keyPopulation, val, prev.dob, prev.sex),
+        }));
         const breakdown = calculateAgeBreakdown(val);
         setAge(breakdown);
     };
@@ -148,7 +153,11 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
         const newAge = { ...age, [field]: val };
         setAge(newAge);
         const dob = calculateDobFromAge(newAge.years, newAge.months, newAge.days);
-        setFormData(prev => ({ ...prev, dob }));
+        setFormData(prev => ({
+            ...prev,
+            dob,
+            keyPopulation: applyAutoYouthKeyPopulation(prev.keyPopulation, dob, prev.dob, prev.sex),
+        }));
     };
 
     const handleSubmit = (e: React.FormEvent) => {

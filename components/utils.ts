@@ -286,6 +286,7 @@ export const determineHcvStatus = (patient: Patient): { text: string; color: str
 };
 
 export const KEY_POPULATION_UNKNOWN = '99. Unknown';
+export const KEY_POPULATION_YOUTH = '11. Youth (12-24 ปี)';
 
 export const KEY_POPULATION_OPTIONS: { code: string; value: string; label: string }[] = [
     { code: '1', value: '1. MSM', label: '1. MSM' },
@@ -346,4 +347,53 @@ export const toggleKeyPopulationSelection = (
         return clean;
     }
     return sanitizeKeyPopulationForSex([...clean, value], sex);
+};
+
+export const getAgeYearsFromDob = (dob?: string): number | null => {
+    if (!dob) return null;
+    let birthDate: Date;
+    const isoMatch = typeof dob === 'string' ? dob.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+    if (isoMatch) {
+        birthDate = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+    } else {
+        birthDate = new Date(dob);
+    }
+    if (isNaN(birthDate.getTime())) return null;
+
+    const today = new Date();
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const m = today.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+        age--;
+    }
+    return age;
+};
+
+export const isYouthKeyPopulationAge = (dob?: string): boolean => {
+    const age = getAgeYearsFromDob(dob);
+    return age !== null && age >= 12 && age <= 24;
+};
+
+export const applyAutoYouthKeyPopulation = (
+    current: string[] | undefined,
+    nextDob?: string,
+    prevDob?: string,
+    sex?: string
+): string[] => {
+    const clean = sanitizeKeyPopulationForSex(current, sex);
+    const nextIsYouth = isYouthKeyPopulationAge(nextDob);
+    const prevIsYouth = isYouthKeyPopulationAge(prevDob);
+
+    if (nextIsYouth) {
+        if (clean.includes(KEY_POPULATION_UNKNOWN)) {
+            return clean;
+        }
+        return sanitizeKeyPopulationForSex([...clean, KEY_POPULATION_YOUTH], sex);
+    }
+
+    if (prevIsYouth && !nextIsYouth) {
+        return clean.filter((v) => v !== KEY_POPULATION_YOUTH);
+    }
+
+    return clean;
 };

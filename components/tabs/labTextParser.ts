@@ -312,6 +312,8 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
   const ignoredLines: string[] = [];
 
   let hivVlFromLogFallback: { value: string; source: string } | null = null;
+  let hivVlIsTnd = false;
+  let hivVlLodFromRemark: { value: string; source: string } | null = null;
   let hbvVlFromLogFallback: { value: string; source: string } | null = null;
   let hcvVlAmbiguous = false;
 
@@ -340,6 +342,27 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
     if (!trimmedOriginal) continue;
 
     if (isSkippableLine(trimmedOriginal)) {
+      // Check HIV Viral Load remark for LOD threshold e.g.:
+      // "HIV Viral Load copy:หมายเหตุ Target not detected หรือน้อยกว่า Limit of detection (LOD) <13.2 copies/mL (<1.12 Log10 copies/mL)"
+      if (
+        /^hiv[\s\-]*(?:1\s*)?(?:viral\s*load|vl|rna)\b.*(?::\s*หมายเหตุ|หมายเหตุ|remark|comment|note)/i.test(
+          trimmedOriginal
+        ) &&
+        !/\blog\b(?!\s*10)/i.test(trimmedOriginal.split(/หมายเหตุ|remark|comment|note/i)[0])
+      ) {
+        const lodMatch =
+          trimmedOriginal.match(
+            /(?:limit\s*of\s*detection|\blod\b|น้อยกว่า)\s*(?:\(\s*lod\s*\))?\s*([<>]=?\s*\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?)\s*cop(?:y|ies)\s*\/\s*ml/i
+          ) ||
+          trimmedOriginal.match(
+            /(<\s*\d+(?:,\d{3})*(?:\.\d+)?)\s*cop(?:y|ies)\s*\/\s*ml/i
+          );
+        if (lodMatch) {
+          const rawLod = normalizeNumberString(lodMatch[1]);
+          const formattedLod = rawLod.startsWith('<') ? rawLod : `<${rawLod}`;
+          hivVlLodFromRemark = { value: formattedLod, source: trimmedOriginal };
+        }
+      }
       ignoredLines.push(trimmedOriginal);
       continue;
     }
@@ -385,6 +408,15 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
           continue;
         }
         if (vl) {
+          if (
+            /(?:\btnd\b|target\s*not\s*detected|not\s*detected|undetect(?:ed|able)?|ไม่พบ|ตรวจไม่พบ)/i.test(
+              rest
+            )
+          ) {
+            hivVlIsTnd = true;
+          } else {
+            hivVlIsTnd = false;
+          }
           setField('hivVl', vl, trimmedOriginal);
           matchedAnyInLine = true;
           continue;
@@ -875,10 +907,17 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
 
   // Fallback for HIV / HBV VL if only a Log TND line existed
   if (!values.hivVl && hivVlFromLogFallback) {
+    hivVlIsTnd = true;
     setField('hivVl', hivVlFromLogFallback.value, hivVlFromLogFallback.source, 'แปลจากผล HIV VL Log (TND)');
   }
   if (!values.hbvVl && hbvVlFromLogFallback) {
     setField('hbvVl', hbvVlFromLogFallback.value, hbvVlFromLogFallback.source, 'แปลจากผล HBV VL Log (TND)');
+  }
+
+  // Prefer LOD threshold from HIV Viral Load remark when result is TND / not detected
+  if (hivVlLodFromRemark && (hivVlIsTnd || !values.hivVl)) {
+    const prevSource = sourceLines.hivVl ? `${sourceLines.hivVl}\n${hivVlLodFromRemark.source}` : hivVlLodFromRemark.source;
+    setField('hivVl', hivVlLodFromRemark.value, prevSource, 'อ้างอิง LOD จากหมายเหตุ TND');
   }
 
   // Assemble CBC formatted string if any CBC sub-field was captured

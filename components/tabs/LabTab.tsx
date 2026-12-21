@@ -19,6 +19,11 @@ import {
   toLocalISOString,
 } from '../utils';
 import { DateInput } from '../DateInput';
+import {
+  LabTextFieldKey,
+  ParsedLabEntry,
+  parseLabText,
+} from './labTextParser';
 
 interface LabTabProps {
   patient: Patient;
@@ -301,6 +306,12 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   const [feedbackBanner, setFeedbackBanner] = useState<FeedbackBanner | null>(null);
   const [pendingDeleteDate, setPendingDeleteDate] = useState<string | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
+  const [isTextImportOpen, setIsTextImportOpen] = useState<boolean>(false);
+  const [rawLabText, setRawLabText] = useState<string>('');
+  const [importDraftEntries, setImportDraftEntries] = useState<
+    Array<ParsedLabEntry & { selected: boolean; targetKey: LabTextFieldKey }>
+  >([]);
+  const [showIgnoredLines, setShowIgnoredLines] = useState<boolean>(false);
 
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const colHeaderRefs = useRef<Record<string, HTMLTableCellElement | null>>({});
@@ -450,10 +461,109 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     setConflictAlert(null);
     setFeedbackBanner(null);
     setPendingDeleteDate(null);
+    setIsTextImportOpen(false);
+    setRawLabText('');
+    setImportDraftEntries([]);
+    setShowIgnoredLines(false);
     if (tableScrollRef.current) {
       tableScrollRef.current.scrollLeft = 0;
     }
   }, [patient.id]);
+
+  const parsedLabResult = useMemo(() => parseLabText(rawLabText), [rawLabText]);
+
+  useEffect(() => {
+    setImportDraftEntries(
+      parsedLabResult.entries.map(entry => ({
+        ...entry,
+        selected: true,
+        targetKey: entry.key,
+      }))
+    );
+  }, [parsedLabResult]);
+
+  const handleToggleImportEntry = (index: number) => {
+    setImportDraftEntries(prev =>
+      prev.map((item, idx) =>
+        idx === index ? { ...item, selected: !item.selected } : item
+      )
+    );
+  };
+
+  const handleChangeImportEntryValue = (index: number, nextValue: string) => {
+    setImportDraftEntries(prev =>
+      prev.map((item, idx) => (idx === index ? { ...item, value: nextValue } : item))
+    );
+  };
+
+  const handleChangeImportEntryTarget = (
+    index: number,
+    nextKey: 'hcvPreVl' | 'hcvPostVl'
+  ) => {
+    setImportDraftEntries(prev =>
+      prev.map((item, idx) =>
+        idx === index
+          ? {
+              ...item,
+              targetKey: nextKey,
+              label:
+                nextKey === 'hcvPreVl'
+                  ? 'HCV VL ก่อนการรักษา'
+                  : 'HCV VL หลังการรักษา',
+            }
+          : item
+      )
+    );
+  };
+
+  const handleApplyImportedText = () => {
+    const chosen = importDraftEntries.filter(
+      item => item.selected && hasValue(item.value)
+    );
+    if (chosen.length === 0) {
+      setFeedbackBanner({
+        type: 'warning',
+        message: 'ไม่พบรายการผล Lab ที่เลือกสำหรับนำเข้า',
+      });
+      return;
+    }
+
+    const extraKeys = new Set(ROWS.filter(r => r.isExtra).map(r => r.key));
+    let importedHasExtra = false;
+
+    setNewDraft(prev => {
+      const next: ColumnData = { ...prev };
+      for (const item of chosen) {
+        (next as Record<string, any>)[item.targetKey] = item.value.trim();
+        if (extraKeys.has(item.targetKey)) {
+          importedHasExtra = true;
+        }
+      }
+      return next;
+    });
+
+    if (importedHasExtra) {
+      setShowExtraLabs(true);
+    }
+
+    setIsTextImportOpen(false);
+    setRawLabText('');
+    setImportDraftEntries([]);
+    setShowIgnoredLines(false);
+    setConflictAlert(null);
+    setFeedbackBanner({
+      type: 'success',
+      message: `นำเข้าผล Lab ${chosen.length} รายการลงช่องเพิ่ม Lab ใหม่แล้ว (วันที่ ${formatThaiDateBE(
+        newDraft.date
+      )}) กรุณาตรวจสอบวันที่และกดปุ่ม "บันทึก"`,
+    });
+
+    requestAnimationFrame(() => {
+      if (tableScrollRef.current) {
+        tableScrollRef.current.scrollLeft = 0;
+      }
+    });
+  };
 
   // Auto-scroll and focus on the conflicting existing lab cell when duplicate conflict occurs
   useEffect(() => {
@@ -1621,6 +1731,17 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setIsTextImportOpen(prev => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                isTextImportOpen
+                  ? 'text-white bg-emerald-600 border-emerald-600 hover:bg-emerald-700'
+                  : 'text-emerald-700 bg-white border-emerald-300 hover:bg-emerald-50'
+              }`}
+            >
+              <span>{isTextImportOpen ? 'ปิดช่องนำเข้า Text' : 'นำเข้าจาก Text'}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowExtraLabs(prev => !prev)}
               className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
             >
@@ -1645,6 +1766,245 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
             </button>
           </div>
         </div>
+
+        {/* Expandable Text-to-Lab Import Panel */}
+        {isTextImportOpen && (
+          <div className="mx-4 mt-3 p-4 rounded-xl border border-emerald-200 bg-emerald-50/35 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">
+                  นำเข้าผล Lab จากข้อความ (Text)
+                </h3>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  วางข้อความผลตรวจจากระบบโรงพยาบาล ระบบจะคัดกรองเฉพาะค่า Lab ที่เก็บในตารางและข้ามวันที่ในข้อความโดยอัตโนมัติ (กรุณากำหนดวันที่ผล Lab เอง)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTextImportOpen(false)}
+                className="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                ปิด
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {/* Left Column: Manual Date + Paste Text */}
+              <div className="lg:col-span-5 space-y-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    วันที่ผล Lab (กรอกเอง — ไม่ดึงจากข้อความ)
+                  </label>
+                  <div className="max-w-[200px]">
+                    <DateInput
+                      value={newDraft.date}
+                      onChange={e =>
+                        setNewDraft(prev => ({ ...prev, date: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label
+                      htmlFor="lab-raw-text-input"
+                      className="text-xs font-semibold text-slate-700"
+                    >
+                      วางข้อความผล Lab ที่นี่
+                    </label>
+                    {rawLabText && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRawLabText('');
+                          setShowIgnoredLines(false);
+                        }}
+                        className="text-[11px] font-medium text-slate-500 hover:text-rose-600"
+                      >
+                        ล้างข้อความ
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    id="lab-raw-text-input"
+                    rows={10}
+                    value={rawLabText}
+                    onChange={e => setRawLabText(e.target.value)}
+                    placeholder={`ตัวอย่าง:\nHemoglobin 14.30 gm/dL (13.0 - 16.7)\nHematocrit 41.4 % (40.5 - 50.8)\nCreatinine 1.08 mg/dL\nCD4 Count 531 Cell / UL\nHIV Viral Load copy "0.00" copy/mL\nVDRL (RPR) Non reactive`}
+                    className="w-full px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 resize-y"
+                  />
+                </div>
+              </div>
+
+              {/* Right Column: Live Filtered Preview */}
+              <div className="lg:col-span-7 flex flex-col bg-white border border-slate-200 rounded-xl overflow-hidden">
+                <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-slate-800">
+                    ตัวอย่างค่าที่กรองได้ ({importDraftEntries.filter(i => i.selected).length} / {importDraftEntries.length} รายการ)
+                  </div>
+                  {parsedLabResult.ignoredLines.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowIgnoredLines(prev => !prev)}
+                      className="text-[11px] font-medium text-slate-500 hover:text-slate-800 underline"
+                    >
+                      {showIgnoredLines
+                        ? 'ซ่อนบรรทัดที่ข้าม'
+                        : `ดูบรรทัดที่ข้าม (${parsedLabResult.ignoredLines.length})`}
+                    </button>
+                  )}
+                </div>
+
+                <div className="p-3 flex-1 overflow-y-auto max-h-[268px] space-y-2">
+                  {importDraftEntries.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-400">
+                      {rawLabText.trim()
+                        ? 'ไม่พบผล Lab ที่ตรงกับรายการที่ระบบรองรับ กรุณาตรวจสอบรูปแบบข้อความ'
+                        : 'วางข้อความทางด้านซ้ายเพื่อดูตัวอย่างผล Lab ที่ระบบกรองให้'}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {importDraftEntries.map((item, idx) => {
+                        const rowDef = ROWS.find(r => r.key === item.targetKey);
+                        const isTextarea = item.targetKey === 'cbc' || item.targetKey === 'cxr';
+                        return (
+                          <div
+                            key={`${item.key}-${idx}`}
+                            className={`p-2 rounded-lg border text-xs transition-colors ${
+                              item.selected
+                                ? 'bg-emerald-50/40 border-emerald-200'
+                                : 'bg-slate-50/70 border-slate-200 opacity-60'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2">
+                              <input
+                                type="checkbox"
+                                checked={item.selected}
+                                onChange={() => handleToggleImportEntry(idx)}
+                                className="mt-1 h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                              />
+                              <div className="flex-1 min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  {item.ambiguousHcvVlTiming ? (
+                                    <select
+                                      value={item.targetKey}
+                                      onChange={e =>
+                                        handleChangeImportEntryTarget(
+                                          idx,
+                                          e.target.value as 'hcvPreVl' | 'hcvPostVl'
+                                        )
+                                      }
+                                      className="text-xs font-semibold text-slate-800 bg-white border border-amber-300 rounded px-1.5 py-0.5 focus:outline-none focus:border-emerald-500"
+                                    >
+                                      <option value="hcvPreVl">HCV VL ก่อนการรักษา</option>
+                                      <option value="hcvPostVl">HCV VL หลังการรักษา</option>
+                                    </select>
+                                  ) : (
+                                    <span className="font-semibold text-slate-800">
+                                      {item.label}
+                                    </span>
+                                  )}
+                                  {item.note && (
+                                    <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                                      {item.note}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {isTextarea ? (
+                                  <textarea
+                                    rows={Math.min(11, Math.max(3, item.value.split('\n').length))}
+                                    value={item.value}
+                                    onChange={e =>
+                                      handleChangeImportEntryValue(idx, e.target.value)
+                                    }
+                                    className="w-full px-2 py-1 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:border-emerald-500"
+                                  />
+                                ) : rowDef?.inputType === 'select' && rowDef.options ? (
+                                  <select
+                                    value={item.value}
+                                    onChange={e =>
+                                      handleChangeImportEntryValue(idx, e.target.value)
+                                    }
+                                    className="w-full sm:w-44 px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:border-emerald-500"
+                                  >
+                                    {rowDef.options.map(opt => (
+                                      <option key={opt} value={opt}>
+                                        {opt}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <input
+                                    type="text"
+                                    value={item.value}
+                                    onChange={e =>
+                                      handleChangeImportEntryValue(idx, e.target.value)
+                                    }
+                                    className="w-full sm:w-44 px-2 py-1 text-xs font-medium tabular-nums bg-white border border-slate-300 rounded focus:outline-none focus:border-emerald-500"
+                                  />
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {showIgnoredLines && parsedLabResult.ignoredLines.length > 0 && (
+                    <div className="mt-2 pt-2 border-t border-slate-200">
+                      <div className="text-[11px] font-semibold text-slate-500 mb-1">
+                        บรรทัดที่ระบบข้าม (วันที่ / หมายเหตุ / รายการที่ไม่ได้เก็บข้อมูล):
+                      </div>
+                      <ul className="space-y-0.5 text-[10px] font-mono text-slate-500 bg-slate-50 p-2 rounded border border-slate-200 max-h-32 overflow-y-auto">
+                        {parsedLabResult.ignoredLines.map((line, i) => (
+                          <li key={i} className="break-words">
+                            {line}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+
+                <div className="px-3 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-500">
+                    วันที่จะใช้: <strong className="text-slate-700 tabular-nums">{formatThaiDateBE(newDraft.date)}</strong>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportDraftEntries(prev =>
+                          prev.map(item => ({
+                            ...item,
+                            selected: !prev.every(p => p.selected),
+                          }))
+                        );
+                      }}
+                      disabled={importDraftEntries.length === 0}
+                      className="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      {importDraftEntries.length > 0 && importDraftEntries.every(p => p.selected)
+                        ? 'ยกเลิกเลือกทั้งหมด'
+                        : 'เลือกทั้งหมด'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyImportedText}
+                      disabled={importDraftEntries.filter(i => i.selected && hasValue(i.value)).length === 0}
+                      className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                      นำค่าลงช่องเพิ่ม Lab ใหม่
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Conflict Warning Banner (Duplicate Date with Mismatching Values) */}
         {conflictAlert && (

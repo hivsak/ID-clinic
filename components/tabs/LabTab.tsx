@@ -2019,7 +2019,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                         className="mt-0.5 h-3.5 w-3.5 border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 shrink-0 cursor-pointer"
                       />
                       <span className={importDateMode === 'manual' ? 'font-semibold text-emerald-900' : ''}>
-                        ใส่วันที่เอง
+                        กำหนดวันเอง
                       </span>
                     </label>
                     {importDateMode === 'manual' && (
@@ -2046,7 +2046,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                         className="mt-0.5 h-3.5 w-3.5 border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 shrink-0 cursor-pointer"
                       />
                       <span className={importDateMode === 'first_line' ? 'font-semibold text-emerald-900' : ''}>
-                        ดึงจากวันที่ของผลตรวจบรรทัดแรก
+                        ดึงวันจากข้อมูลบรรทัดแรก
                       </span>
                     </label>
                     {importDateMode === 'first_line' && (
@@ -2084,14 +2084,11 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                         className="mt-0.5 h-3.5 w-3.5 border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 shrink-0 cursor-pointer"
                       />
                       <span className={importDateMode === 'per_lab' ? 'font-semibold text-emerald-900' : ''}>
-                        ดึงจากวันที่ของ Lab แต่ละตัว
+                        ดึงวันจาก Lab แต่ละตัว
                       </span>
                     </label>
                     {importDateMode === 'per_lab' && (
-                      <div className="pl-5 space-y-1">
-                        <p className="text-[11px] text-slate-500">
-                          อ่านวันที่ด้านหลังแต่ละบรรทัด (เช่น <span className="font-mono">17-03-2568</span>) กรณีรายการใดไม่มีวันที่จะใช้วันที่สำรองด้านล่าง:
-                        </p>
+                      <div className="pl-5">
                         <div className="max-w-[200px]">
                           <DateInput
                             value={newDraft.date}

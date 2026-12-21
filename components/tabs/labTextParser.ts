@@ -28,6 +28,8 @@ export interface ParsedLabEntry {
   label: string;
   value: string;
   sourceLine: string;
+  /** ISO date YYYY-MM-DD detected on this lab's line or its section header */
+  detectedDate?: string;
   /** True when HCV VL did not explicitly state pre/post treatment */
   ambiguousHcvVlTiming?: boolean;
   /** Optional short note shown in preview */
@@ -38,11 +40,95 @@ export interface ParsedLabTextResult {
   entries: ParsedLabEntry[];
   values: Partial<Record<LabTextFieldKey, string>>;
   cbcItems: Record<string, string>;
+  /** First valid ISO date YYYY-MM-DD found from the top of the pasted text */
+  firstDetectedDate?: string;
   ignoredLines: string[];
 }
 
+const THAI_MONTH_MAP: Array<{ re: RegExp; month: number }> = [
+  { re: /^(?:ม\.ค\.?|มกราคม)$/, month: 1 },
+  { re: /^(?:ก\.พ\.?|กุมภาพันธ์)$/, month: 2 },
+  { re: /^(?:มี\.ค\.?|มีนาคม)$/, month: 3 },
+  { re: /^(?:เม\.ย\.?|เมษายน)$/, month: 4 },
+  { re: /^(?:พ\.ค\.?|พฤษภาคม)$/, month: 5 },
+  { re: /^(?:มิ\.ย\.?|มิถุนายน)$/, month: 6 },
+  { re: /^(?:ก\.ค\.?|กรกฎาคม)$/, month: 7 },
+  { re: /^(?:ส\.ค\.?|สิงหาคม)$/, month: 8 },
+  { re: /^(?:ก\.ย\.?|กันยายน)$/, month: 9 },
+  { re: /^(?:ต\.ค\.?|ตุลาคม)$/, month: 10 },
+  { re: /^(?:พ\.ย\.?|พฤศจิกายน)$/, month: 11 },
+  { re: /^(?:ธ\.ค\.?|ธันวาคม)$/, month: 12 },
+];
+
 const THAI_MONTHS_PATTERN =
   '(?:ม\\.ค\\.?|ก\\.พ\\.?|มี\\.ค\\.?|เม\\.ย\\.?|พ\\.ค\\.?|มิ\\.ย\\.?|ก\\.ค\\.?|ส\\.ค\\.?|ก\\.ย\\.?|ต\\.ค\\.?|พ\\.ย\\.?|ธ\\.ค\\.?|มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)';
+
+const normalizeCalendarYear = (rawYear: number): number => {
+  if (rawYear >= 2400) return rawYear - 543;
+  if (rawYear < 100) return rawYear >= 40 ? 2500 + rawYear - 543 : 2000 + rawYear;
+  return rawYear;
+};
+
+const toValidIsoDate = (rawYear: number, month: number, day: number): string | null => {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const year = normalizeCalendarYear(rawYear);
+  if (year < 1900 || year > 2200) return null;
+  const d = new Date(year, month - 1, day);
+  if (
+    d.getFullYear() !== year ||
+    d.getMonth() !== month - 1 ||
+    d.getDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
+
+export const extractDateIsoFromLine = (rawLine: string): string | null => {
+  if (!rawLine) return null;
+  const s = rawLine.replace(/[\u00A0\u200B\uFEFF]/g, ' ');
+
+  // 1. Thai date: e.g. "17 มี.ค 2568", "17 มี.ค. 2568", "6 สิงหาคม 2563", "17 มี.ค 68"
+  const thaiRe = new RegExp(
+    `(?:^|\\D)(\\d{1,2})\\s+(${THAI_MONTHS_PATTERN})\\s*(\\d{2,4})(?!\\d)`,
+    'i'
+  );
+  const thaiMatch = s.match(thaiRe);
+  if (thaiMatch) {
+    const day = Number(thaiMatch[1]);
+    const monthToken = thaiMatch[2].trim();
+    const year = Number(thaiMatch[3]);
+    const foundMonth = THAI_MONTH_MAP.find((m) => m.re.test(monthToken))?.month;
+    if (foundMonth) {
+      const iso = toValidIsoDate(year, foundMonth, day);
+      if (iso) return iso;
+    }
+  }
+
+  // 2. ISO / YMD date: e.g. "2025-03-17", "2568/03/17"
+  const ymdMatch = s.match(/(?:^|\D)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/);
+  if (ymdMatch) {
+    const iso = toValidIsoDate(
+      Number(ymdMatch[1]),
+      Number(ymdMatch[2]),
+      Number(ymdMatch[3])
+    );
+    if (iso) return iso;
+  }
+
+  // 3. DMY date: e.g. "17-03-2568 09:44", "31/05/2564", "17/3/68"
+  const dmyMatch = s.match(/(?:^|\D)(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})(?!\d)/);
+  if (dmyMatch) {
+    const iso = toValidIsoDate(
+      Number(dmyMatch[3]),
+      Number(dmyMatch[2]),
+      Number(dmyMatch[1])
+    );
+    if (iso) return iso;
+  }
+
+  return null;
+};
 
 const CBC_FIELD_ORDER: Array<{ key: string; display: string }> = [
   { key: 'Hb', display: 'Hb' },
@@ -306,26 +392,38 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
   const rawLines = rawText.split(/\r?\n/);
   const values: Partial<Record<LabTextFieldKey, string>> = {};
   const sourceLines: Partial<Record<LabTextFieldKey, string>> = {};
+  const fieldDates: Partial<Record<LabTextFieldKey, string>> = {};
   const notes: Partial<Record<LabTextFieldKey, string>> = {};
   const cbcItems: Record<string, string> = {};
+  const cbcItemsByDate: Record<string, Record<string, string>> = {};
+  const cbcSourceLinesByDate: Record<string, string[]> = {};
   const cbcSourceLines: string[] = [];
   const ignoredLines: string[] = [];
 
-  let hivVlFromLogFallback: { value: string; source: string } | null = null;
+  let firstDetectedDate: string | undefined;
+  let currentCbcSectionDate: string | undefined;
+  let currentLineDate: string | undefined;
+
+  let hivVlFromLogFallback: { value: string; source: string; date?: string } | null = null;
   let hivVlIsTnd = false;
   let hivVlLodFromRemark: { value: string; source: string } | null = null;
-  let hbvVlFromLogFallback: { value: string; source: string } | null = null;
+  let hbvVlFromLogFallback: { value: string; source: string; date?: string } | null = null;
   let hcvVlAmbiguous = false;
 
   const setField = (
     key: LabTextFieldKey,
     value: string,
     sourceLine: string,
-    note?: string
+    note?: string,
+    explicitDate?: string
   ) => {
     if (!value) return;
     values[key] = value;
     sourceLines[key] = sourceLine;
+    const resolvedDate = explicitDate ?? currentLineDate;
+    if (resolvedDate) {
+      fieldDates[key] = resolvedDate;
+    }
     if (note) notes[key] = note;
   };
 
@@ -335,11 +433,30 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
     if (!cbcSourceLines.includes(sourceLine)) {
       cbcSourceLines.push(sourceLine);
     }
+    const bucketKey = currentLineDate || currentCbcSectionDate || '__NO_DATE__';
+    if (!cbcItemsByDate[bucketKey]) {
+      cbcItemsByDate[bucketKey] = {};
+      cbcSourceLinesByDate[bucketKey] = [];
+    }
+    cbcItemsByDate[bucketKey][cbcKey] = value;
+    if (!cbcSourceLinesByDate[bucketKey].includes(sourceLine)) {
+      cbcSourceLinesByDate[bucketKey].push(sourceLine);
+    }
   };
 
   for (const originalLine of rawLines) {
     const trimmedOriginal = originalLine.trim();
     if (!trimmedOriginal) continue;
+
+    // Extract date from every line before skipping headers/remarks
+    const lineDate = extractDateIsoFromLine(trimmedOriginal) || undefined;
+    if (!firstDetectedDate && lineDate) {
+      firstDetectedDate = lineDate;
+    }
+    if (lineDate && /\bcbc\b|complete\s+blood\s+count/i.test(trimmedOriginal)) {
+      currentCbcSectionDate = lineDate;
+    }
+    currentLineDate = lineDate;
 
     if (isSkippableLine(trimmedOriginal)) {
       // Check HIV Viral Load remark for LOD threshold e.g.:
@@ -401,7 +518,7 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
         const vl = extractViralLoadValue(rest);
         if (isLogLine) {
           if (vl === '0') {
-            hivVlFromLogFallback = { value: '0', source: trimmedOriginal };
+            hivVlFromLogFallback = { value: '0', source: trimmedOriginal, date: currentLineDate };
           }
           // Skip log numeric values since LabTab stores copies/mL
           matchedAnyInLine = false;
@@ -433,7 +550,7 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
         const vl = extractViralLoadValue(rest);
         if (isLogLine) {
           if (vl === '0') {
-            hbvVlFromLogFallback = { value: '0', source: trimmedOriginal };
+            hbvVlFromLogFallback = { value: '0', source: trimmedOriginal, date: currentLineDate };
           }
           continue;
         }
@@ -908,27 +1025,84 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
   // Fallback for HIV / HBV VL if only a Log TND line existed
   if (!values.hivVl && hivVlFromLogFallback) {
     hivVlIsTnd = true;
-    setField('hivVl', hivVlFromLogFallback.value, hivVlFromLogFallback.source, 'แปลจากผล HIV VL Log (TND)');
+    setField(
+      'hivVl',
+      hivVlFromLogFallback.value,
+      hivVlFromLogFallback.source,
+      'แปลจากผล HIV VL Log (TND)',
+      hivVlFromLogFallback.date
+    );
   }
   if (!values.hbvVl && hbvVlFromLogFallback) {
-    setField('hbvVl', hbvVlFromLogFallback.value, hbvVlFromLogFallback.source, 'แปลจากผล HBV VL Log (TND)');
+    setField(
+      'hbvVl',
+      hbvVlFromLogFallback.value,
+      hbvVlFromLogFallback.source,
+      'แปลจากผล HBV VL Log (TND)',
+      hbvVlFromLogFallback.date
+    );
   }
 
   // Prefer LOD threshold from HIV Viral Load remark when result is TND / not detected
   if (hivVlLodFromRemark && (hivVlIsTnd || !values.hivVl)) {
-    const prevSource = sourceLines.hivVl ? `${sourceLines.hivVl}\n${hivVlLodFromRemark.source}` : hivVlLodFromRemark.source;
-    setField('hivVl', hivVlLodFromRemark.value, prevSource, 'อ้างอิง LOD จากหมายเหตุ TND');
+    const prevSource = sourceLines.hivVl
+      ? `${sourceLines.hivVl}\n${hivVlLodFromRemark.source}`
+      : hivVlLodFromRemark.source;
+    const prevDate = fieldDates.hivVl;
+    setField(
+      'hivVl',
+      hivVlLodFromRemark.value,
+      prevSource,
+      'อ้างอิง LOD จากหมายเหตุ TND',
+      prevDate
+    );
   }
 
   // Assemble CBC formatted string if any CBC sub-field was captured
+  const cbcBucketKeys = Object.keys(cbcItemsByDate);
+  const realCbcDates = cbcBucketKeys.filter((k) => k !== '__NO_DATE__');
   const cbcSummary = formatCbcSummary(cbcItems);
   if (cbcSummary) {
     values.cbc = cbcSummary;
     sourceLines.cbc = cbcSourceLines.join('\n');
+    if (realCbcDates.length === 1) {
+      fieldDates.cbc = realCbcDates[0];
+    } else if (currentCbcSectionDate) {
+      fieldDates.cbc = currentCbcSectionDate;
+    }
   }
 
   const entries: ParsedLabEntry[] = [];
   for (const key of FIELD_ORDER) {
+    if (key === 'cbc' && realCbcDates.length > 1) {
+      // Multiple distinct CBC dates -> emit one entry per date
+      for (const d of realCbcDates.sort((a, b) => b.localeCompare(a))) {
+        const summaryForDate = formatCbcSummary(cbcItemsByDate[d]);
+        if (summaryForDate) {
+          entries.push({
+            key: 'cbc',
+            label: FIELD_LABELS.cbc,
+            value: summaryForDate,
+            sourceLine: (cbcSourceLinesByDate[d] || []).join('\n'),
+            detectedDate: d,
+          });
+        }
+      }
+      if (cbcItemsByDate.__NO_DATE__) {
+        const summaryUndated = formatCbcSummary(cbcItemsByDate.__NO_DATE__);
+        if (summaryUndated) {
+          entries.push({
+            key: 'cbc',
+            label: FIELD_LABELS.cbc,
+            value: summaryUndated,
+            sourceLine: (cbcSourceLinesByDate.__NO_DATE__ || []).join('\n'),
+            detectedDate: currentCbcSectionDate,
+          });
+        }
+      }
+      continue;
+    }
+
     const val = values[key];
     if (val !== undefined && val !== '') {
       entries.push({
@@ -936,6 +1110,7 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
         label: FIELD_LABELS[key],
         value: val,
         sourceLine: sourceLines[key] || '',
+        detectedDate: fieldDates[key],
         ambiguousHcvVlTiming: key === 'hcvPreVl' && hcvVlAmbiguous ? true : undefined,
         note: notes[key],
       });
@@ -946,6 +1121,7 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
     entries,
     values,
     cbcItems,
+    firstDetectedDate,
     ignoredLines,
   };
 };

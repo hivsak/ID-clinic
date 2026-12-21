@@ -308,8 +308,17 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [isTextImportOpen, setIsTextImportOpen] = useState<boolean>(false);
   const [rawLabText, setRawLabText] = useState<string>('');
+  const [importDateMode, setImportDateMode] = useState<'manual' | 'first_line' | 'per_lab'>('manual');
+  const [firstLineOverrideDate, setFirstLineOverrideDate] = useState<string>('');
   const [importDraftEntries, setImportDraftEntries] = useState<
-    Array<ParsedLabEntry & { selected: boolean; targetKey: LabTextFieldKey }>
+    Array<
+      ParsedLabEntry & {
+        selected: boolean;
+        targetKey: LabTextFieldKey;
+        targetDate: string;
+        overwriteConflict: boolean;
+      }
+    >
   >([]);
   const [showIgnoredLines, setShowIgnoredLines] = useState<boolean>(false);
 
@@ -463,6 +472,8 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     setPendingDeleteDate(null);
     setIsTextImportOpen(false);
     setRawLabText('');
+    setImportDateMode('manual');
+    setFirstLineOverrideDate('');
     setImportDraftEntries([]);
     setShowIgnoredLines(false);
     if (tableScrollRef.current) {
@@ -473,14 +484,55 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   const parsedLabResult = useMemo(() => parseLabText(rawLabText), [rawLabText]);
 
   useEffect(() => {
+    setFirstLineOverrideDate('');
     setImportDraftEntries(
       parsedLabResult.entries.map(entry => ({
         ...entry,
         selected: true,
         targetKey: entry.key,
+        targetDate: entry.detectedDate || '',
+        overwriteConflict: false,
       }))
     );
   }, [parsedLabResult]);
+
+  const resolvedFirstLineDate =
+    firstLineOverrideDate || parsedLabResult.firstDetectedDate || newDraft.date;
+
+  const getEntryEffectiveDate = (entry: { targetDate: string; detectedDate?: string }): string => {
+    if (importDateMode === 'per_lab') {
+      return entry.targetDate || entry.detectedDate || newDraft.date;
+    }
+    if (importDateMode === 'first_line') {
+      return resolvedFirstLineDate;
+    }
+    return newDraft.date;
+  };
+
+  const getEntryExistingStatus = (entry: {
+    targetKey: LabTextFieldKey;
+    value: string;
+    targetDate: string;
+    detectedDate?: string;
+  }): { status: 'new' | 'identical' | 'conflict'; existingVal?: string } => {
+    const effDate = getEntryEffectiveDate(entry);
+    const existingCol = columns.find(c => c.date === effDate);
+    if (!existingCol) return { status: 'new' };
+    const rawExisting = existingCol[entry.targetKey];
+    if (!hasValue(rawExisting)) return { status: 'new' };
+    const existingTrimmed = String(rawExisting).trim();
+    const rowDef = ROWS.find(r => r.key === entry.targetKey);
+    if (
+      valuesMatch(
+        entry.value.trim(),
+        existingTrimmed,
+        rowDef?.inputType || 'text'
+      )
+    ) {
+      return { status: 'identical', existingVal: existingTrimmed };
+    }
+    return { status: 'conflict', existingVal: existingTrimmed };
+  };
 
   const handleToggleImportEntry = (index: number) => {
     setImportDraftEntries(prev =>
@@ -493,6 +545,22 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   const handleChangeImportEntryValue = (index: number, nextValue: string) => {
     setImportDraftEntries(prev =>
       prev.map((item, idx) => (idx === index ? { ...item, value: nextValue } : item))
+    );
+  };
+
+  const handleChangeImportEntryDate = (index: number, nextDate: string) => {
+    setImportDraftEntries(prev =>
+      prev.map((item, idx) =>
+        idx === index ? { ...item, targetDate: nextDate } : item
+      )
+    );
+  };
+
+  const handleToggleImportEntryOverwrite = (index: number, overwrite: boolean) => {
+    setImportDraftEntries(prev =>
+      prev.map((item, idx) =>
+        idx === index ? { ...item, overwriteConflict: overwrite } : item
+      )
     );
   };
 
@@ -531,8 +599,142 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     const extraKeys = new Set(ROWS.filter(r => r.isExtra).map(r => r.key));
     let importedHasExtra = false;
 
+    // Mode 3: Per-lab date -> atomically merge and save each date group in one update
+    if (importDateMode === 'per_lab') {
+      const grouped = new Map<
+        string,
+        Array<{ key: LabTextFieldKey; value: string; overwriteConflict: boolean; label: string }>
+      >();
+
+      for (const item of chosen) {
+        const effDate = getEntryEffectiveDate(item);
+        if (!effDate || !/^\d{4}-\d{2}-\d{2}$/.test(effDate)) {
+          setFeedbackBanner({
+            type: 'error',
+            message: `กรุณาระบุวันที่ให้ถูกต้องสำหรับรายการ ${item.label}`,
+          });
+          return;
+        }
+        if (extraKeys.has(item.targetKey)) {
+          importedHasExtra = true;
+        }
+        if (!grouped.has(effDate)) {
+          grouped.set(effDate, []);
+        }
+        grouped.get(effDate)!.push({
+          key: item.targetKey,
+          value: item.value.trim(),
+          overwriteConflict: item.overwriteConflict,
+          label: item.label,
+        });
+      }
+
+      let workingPatient = patient;
+      let savedFieldCount = 0;
+      let skippedIdenticalCount = 0;
+      let skippedConflictCount = 0;
+      const updatedDates: string[] = [];
+
+      const sortedDates = Array.from(grouped.keys()).sort((a, b) => a.localeCompare(b));
+      for (const dateKey of sortedDates) {
+        const existingCol = columns.find(c => c.date === dateKey);
+        const mergedCol: ColumnData = existingCol
+          ? { ...existingCol }
+          : createEmptyColumn(dateKey);
+
+        let dateHasChange = false;
+        const itemsForDate = grouped.get(dateKey)!;
+
+        for (const entry of itemsForDate) {
+          const rawExisting = existingCol ? existingCol[entry.key] : '';
+          const rowDef = ROWS.find(r => r.key === entry.key);
+          if (!hasValue(rawExisting)) {
+            (mergedCol as Record<string, any>)[entry.key] = entry.value;
+            dateHasChange = true;
+            savedFieldCount += 1;
+          } else {
+            const existingTrimmed = String(rawExisting).trim();
+            if (valuesMatch(entry.value, existingTrimmed, rowDef?.inputType || 'text')) {
+              skippedIdenticalCount += 1;
+            } else if (entry.overwriteConflict) {
+              (mergedCol as Record<string, any>)[entry.key] = entry.value;
+              dateHasChange = true;
+              savedFieldCount += 1;
+            } else {
+              skippedConflictCount += 1;
+            }
+          }
+        }
+
+        if (dateHasChange) {
+          workingPatient = buildUpdatedPatient(
+            dateKey,
+            existingCol ? dateKey : null,
+            mergedCol,
+            workingPatient
+          );
+          updatedDates.push(dateKey);
+        }
+      }
+
+      if (savedFieldCount > 0) {
+        onUpdatePatient(workingPatient);
+      }
+
+      if (importedHasExtra) {
+        setShowExtraLabs(true);
+      }
+
+      setIsTextImportOpen(false);
+      setRawLabText('');
+      setFirstLineOverrideDate('');
+      setImportDraftEntries([]);
+      setShowIgnoredLines(false);
+      setConflictAlert(null);
+
+      const dateSummary = updatedDates
+        .sort((a, b) => b.localeCompare(a))
+        .map(d => formatThaiDateBE(d))
+        .join(', ');
+      const notes: string[] = [];
+      if (skippedIdenticalCount > 0) {
+        notes.push(`ข้ามค่าตรงกัน ${skippedIdenticalCount} รายการ`);
+      }
+      if (skippedConflictCount > 0) {
+        notes.push(`เก็บค่าเดิมไว้ ${skippedConflictCount} รายการที่ขัดแย้ง`);
+      }
+      const suffix = notes.length > 0 ? ` (${notes.join(', ')})` : '';
+
+      setFeedbackBanner({
+        type: savedFieldCount > 0 ? 'success' : 'info',
+        message:
+          savedFieldCount > 0
+            ? `บันทึกผล Lab แยกตามวันที่เรียบร้อย ${savedFieldCount} รายการ (${updatedDates.length} วัน: ${dateSummary})${suffix}`
+            : `ไม่มีรายการใหม่ที่ต้องบันทึก${suffix}`,
+      });
+
+      requestAnimationFrame(() => {
+        if (tableScrollRef.current) {
+          tableScrollRef.current.scrollLeft = 0;
+        }
+      });
+      return;
+    }
+
+    // Mode 1 (manual) & Mode 2 (first_line) -> populate leftmost "+ เพิ่ม Lab ใหม่" column
+    const chosenDate =
+      importDateMode === 'first_line' ? resolvedFirstLineDate : newDraft.date;
+
+    if (!chosenDate || !/^\d{4}-\d{2}-\d{2}$/.test(chosenDate)) {
+      setFeedbackBanner({
+        type: 'error',
+        message: 'กรุณาระบุวันที่ผล Lab ให้ถูกต้อง (dd/mm/yyyy พ.ศ.)',
+      });
+      return;
+    }
+
     setNewDraft(prev => {
-      const next: ColumnData = { ...prev };
+      const next: ColumnData = { ...prev, date: chosenDate };
       for (const item of chosen) {
         (next as Record<string, any>)[item.targetKey] = item.value.trim();
         if (extraKeys.has(item.targetKey)) {
@@ -548,13 +750,14 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
 
     setIsTextImportOpen(false);
     setRawLabText('');
+    setFirstLineOverrideDate('');
     setImportDraftEntries([]);
     setShowIgnoredLines(false);
     setConflictAlert(null);
     setFeedbackBanner({
       type: 'success',
       message: `นำเข้าผล Lab ${chosen.length} รายการลงช่องเพิ่ม Lab ใหม่แล้ว (วันที่ ${formatThaiDateBE(
-        newDraft.date
+        chosenDate
       )}) กรุณาตรวจสอบวันที่และกดปุ่ม "บันทึก"`,
     });
 
@@ -618,26 +821,28 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   const buildUpdatedPatient = (
     targetDate: string,
     sourceDate: string | null,
-    data: ColumnData
+    data: ColumnData,
+    basePatient: Patient = patient
   ): Patient => {
-    let medicalHistory: MedicalEvent[] = [...(patient.medicalHistory || [])];
+    const uid = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    let medicalHistory: MedicalEvent[] = [...(basePatient.medicalHistory || [])];
     const hbvInfo = {
-      manualSummary: patient.hbvInfo?.manualSummary,
-      hbsAgTests: [...(patient.hbvInfo?.hbsAgTests || [])],
-      viralLoads: [...(patient.hbvInfo?.viralLoads || [])],
-      ultrasounds: [...(patient.hbvInfo?.ultrasounds || [])],
-      ctScans: [...(patient.hbvInfo?.ctScans || [])],
+      manualSummary: basePatient.hbvInfo?.manualSummary,
+      hbsAgTests: [...(basePatient.hbvInfo?.hbsAgTests || [])],
+      viralLoads: [...(basePatient.hbvInfo?.viralLoads || [])],
+      ultrasounds: [...(basePatient.hbvInfo?.ultrasounds || [])],
+      ctScans: [...(basePatient.hbvInfo?.ctScans || [])],
     };
     const hcvInfo = {
-      hcvVlNotTested: patient.hcvInfo?.hcvVlNotTested,
-      hcvTests: [...(patient.hcvInfo?.hcvTests || [])],
-      preTreatmentVls: [...(patient.hcvInfo?.preTreatmentVls || [])],
-      treatments: [...(patient.hcvInfo?.treatments || [])],
-      postTreatmentVls: [...(patient.hcvInfo?.postTreatmentVls || [])],
+      hcvVlNotTested: basePatient.hcvInfo?.hcvVlNotTested,
+      hcvTests: [...(basePatient.hcvInfo?.hcvTests || [])],
+      preTreatmentVls: [...(basePatient.hcvInfo?.preTreatmentVls || [])],
+      treatments: [...(basePatient.hcvInfo?.treatments || [])],
+      postTreatmentVls: [...(basePatient.hcvInfo?.postTreatmentVls || [])],
     };
-    let prepRecords = [...(patient.prepInfo?.records || [])];
-    let pepRecords = [...(patient.pepInfo?.records || [])];
-    let labRecords: LabRecord[] = [...(patient.labInfo?.records || [])];
+    let prepRecords = [...(basePatient.prepInfo?.records || [])];
+    let pepRecords = [...(basePatient.pepInfo?.records || [])];
+    let labRecords: LabRecord[] = [...(basePatient.labInfo?.records || [])];
 
     const matchDate = sourceDate || targetDate;
 
@@ -701,7 +906,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
       // If HIV VL was entered on diagnosis date, record it in LAB_RESULT
       if (hasValue(data.hivVl)) {
         medicalHistory.unshift({
-          id: `evt-lab-${Date.now()}`,
+          id: `evt-lab-${uid}`,
           type: MedicalEventType.LAB_RESULT,
           date: targetDate,
           title: 'CD4, Viral load',
@@ -715,7 +920,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
       if (hasValue(data.cd4Percent)) newDetails['CD4 %'] = data.cd4Percent.trim();
       if (hasValue(data.hivVl)) newDetails['Viral load'] = data.hivVl.trim();
       medicalHistory.unshift({
-        id: `evt-lab-${Date.now()}`,
+        id: `evt-lab-${uid}`,
         type: MedicalEventType.LAB_RESULT,
         date: targetDate,
         title: 'CD4, Viral load',
@@ -744,7 +949,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
         };
       } else {
         medicalHistory.unshift({
-          id: `evt-tpt-${Date.now()}`,
+          id: `evt-tpt-${uid}`,
           type: MedicalEventType.PROPHYLAXIS,
           date: targetDate,
           title: 'การป้องกัน',
@@ -782,7 +987,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
           ? data.hbsag
           : 'Inconclusive';
       hbvInfo.hbsAgTests.push({
-        id: existingHbs?.id || `hbsAgTests-${Date.now()}`,
+        id: existingHbs?.id || `hbsAgTests-${uid}`,
         date: targetDate,
         result: validResult,
       });
@@ -800,7 +1005,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     );
     if (hasValue(data.hbvVl)) {
       hbvInfo.viralLoads.push({
-        id: existingHbvVl?.id || `viralLoads-${Date.now()}`,
+        id: existingHbvVl?.id || `viralLoads-${uid}`,
         date: targetDate,
         result: data.hbvVl.trim(),
       });
@@ -825,7 +1030,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
             ? val
             : 'Inconclusive';
         hcvInfo.hcvTests.push({
-          id: existing?.id || `hcv-test-${testType}-${Date.now()}`,
+          id: existing?.id || `hcv-test-${testType}-${uid}`,
           type: testType,
           date: targetDate,
           result: validResult,
@@ -847,7 +1052,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     );
     if (hasValue(data.hcvPreVl)) {
       hcvInfo.preTreatmentVls.push({
-        id: existingPreVl?.id || `preTreatmentVls-${Date.now()}`,
+        id: existingPreVl?.id || `preTreatmentVls-${uid}`,
         date: targetDate,
         result: data.hcvPreVl.trim(),
       });
@@ -864,7 +1069,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     );
     if (hasValue(data.hcvPostVl)) {
       hcvInfo.postTreatmentVls.push({
-        id: existingPostVl?.id || `postTreatmentVls-${Date.now()}`,
+        id: existingPostVl?.id || `postTreatmentVls-${uid}`,
         date: targetDate,
         result: data.hcvPostVl.trim(),
       });
@@ -882,7 +1087,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     );
     if (data.prep) {
       prepRecords.push({
-        id: existingPrep?.id || `prep-${Date.now()}`,
+        id: existingPrep?.id || `prep-${uid}`,
         dateStart: targetDate,
         dateStop: existingPrep?.dateStop,
       });
@@ -901,7 +1106,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     );
     if (data.npep) {
       pepRecords.push({
-        id: existingNpep?.id || `pep-${Date.now()}`,
+        id: existingNpep?.id || `pep-${uid}`,
         date: targetDate,
         type: 'nPEP',
       });
@@ -936,7 +1141,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
 
     if (hasLabTableFields) {
       labRecords.push({
-        id: existingLabRec?.id || `lab-${Date.now()}`,
+        id: existingLabRec?.id || `lab-${uid}`,
         date: targetDate,
         cd4: hasValue(data.cd4) ? data.cd4.trim() : undefined,
         cd4Percent: hasValue(data.cd4Percent) ? data.cd4Percent.trim() : undefined,
@@ -963,7 +1168,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     labRecords.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     return {
-      ...patient,
+      ...basePatient,
       medicalHistory,
       hbvInfo,
       hcvInfo,
@@ -1768,7 +1973,13 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
         </div>
 
         {/* Expandable Text-to-Lab Import Panel */}
-        {isTextImportOpen && (
+        {isTextImportOpen && (() => {
+          const selectedEntries = importDraftEntries.filter(i => i.selected && hasValue(i.value));
+          const distinctPerLabDates: string[] = Array.from<string>(
+            new Set<string>(selectedEntries.map(i => getEntryEffectiveDate(i)).filter(Boolean))
+          ).sort((a, b) => b.localeCompare(a));
+
+          return (
           <div className="mx-4 mt-3 p-4 rounded-xl border border-emerald-200 bg-emerald-50/35 space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
@@ -1776,7 +1987,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   นำเข้าผล Lab จากข้อความ (Text)
                 </h3>
                 <p className="text-[11px] text-slate-600 mt-0.5">
-                  วางข้อความผลตรวจจากระบบโรงพยาบาล ระบบจะคัดกรองเฉพาะค่า Lab ที่เก็บในตารางและข้ามวันที่ในข้อความโดยอัตโนมัติ (กรุณากำหนดวันที่ผล Lab เอง)
+                  วางข้อความผลตรวจจากระบบโรงพยาบาล ระบบจะคัดกรองเฉพาะค่า Lab ที่เก็บในตารางและเลือกวิธีนำเข้าวันที่ได้ 3 แบบ
                 </p>
               </div>
               <button
@@ -1789,19 +2000,108 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Left Column: Manual Date + Paste Text */}
-              <div className="lg:col-span-5 space-y-2.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    วันที่ผล Lab (กรอกเอง — ไม่ดึงจากข้อความ)
-                  </label>
-                  <div className="max-w-[200px]">
-                    <DateInput
-                      value={newDraft.date}
-                      onChange={e =>
-                        setNewDraft(prev => ({ ...prev, date: e.target.value }))
-                      }
-                    />
+              {/* Left Column: 3 Date Modes + Paste Text */}
+              <div className="lg:col-span-5 space-y-3">
+                <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-2">
+                  <div className="text-xs font-semibold text-slate-800">
+                    วิธีการนำเข้าวันที่ผล Lab
+                  </div>
+
+                  {/* Radio 1: Manual */}
+                  <div className="space-y-1.5">
+                    <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                      <input
+                        type="radio"
+                        name="labImportDateMode"
+                        value="manual"
+                        checked={importDateMode === 'manual'}
+                        onChange={() => setImportDateMode('manual')}
+                        className="mt-0.5 h-3.5 w-3.5 border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 shrink-0 cursor-pointer"
+                      />
+                      <span className={importDateMode === 'manual' ? 'font-semibold text-emerald-900' : ''}>
+                        ใส่วันที่เอง
+                      </span>
+                    </label>
+                    {importDateMode === 'manual' && (
+                      <div className="pl-5 max-w-[200px]">
+                        <DateInput
+                          value={newDraft.date}
+                          onChange={e =>
+                            setNewDraft(prev => ({ ...prev, date: e.target.value }))
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Radio 2: First line date */}
+                  <div className="space-y-1.5">
+                    <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                      <input
+                        type="radio"
+                        name="labImportDateMode"
+                        value="first_line"
+                        checked={importDateMode === 'first_line'}
+                        onChange={() => setImportDateMode('first_line')}
+                        className="mt-0.5 h-3.5 w-3.5 border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 shrink-0 cursor-pointer"
+                      />
+                      <span className={importDateMode === 'first_line' ? 'font-semibold text-emerald-900' : ''}>
+                        ดึงจากวันที่ของผลตรวจบรรทัดแรก
+                      </span>
+                    </label>
+                    {importDateMode === 'first_line' && (
+                      <div className="pl-5 space-y-1">
+                        <div className="max-w-[200px]">
+                          <DateInput
+                            value={resolvedFirstLineDate}
+                            onChange={e => setFirstLineOverrideDate(e.target.value)}
+                          />
+                        </div>
+                        {parsedLabResult.firstDetectedDate ? (
+                          <p className="text-[11px] text-emerald-700">
+                            พบวันที่บรรทัดแรก: <strong className="tabular-nums">{formatThaiDateBE(parsedLabResult.firstDetectedDate)}</strong>
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-amber-700">
+                            {rawLabText.trim()
+                              ? 'ไม่พบวันที่ในข้อความ (ใช้วันที่สำรองด้านบนหรือเลือกเองได้)'
+                              : 'วางข้อความเพื่อให้ระบบดึงวันที่แรกที่พบโดยอัตโนมัติ'}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Radio 3: Per-lab date */}
+                  <div className="space-y-1.5">
+                    <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+                      <input
+                        type="radio"
+                        name="labImportDateMode"
+                        value="per_lab"
+                        checked={importDateMode === 'per_lab'}
+                        onChange={() => setImportDateMode('per_lab')}
+                        className="mt-0.5 h-3.5 w-3.5 border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 shrink-0 cursor-pointer"
+                      />
+                      <span className={importDateMode === 'per_lab' ? 'font-semibold text-emerald-900' : ''}>
+                        ดึงจากวันที่ของ Lab แต่ละตัว
+                      </span>
+                    </label>
+                    {importDateMode === 'per_lab' && (
+                      <div className="pl-5 space-y-1">
+                        <p className="text-[11px] text-slate-500">
+                          อ่านวันที่ด้านหลังแต่ละบรรทัด (เช่น <span className="font-mono">17-03-2568</span>) กรณีรายการใดไม่มีวันที่จะใช้วันที่สำรองด้านล่าง:
+                        </p>
+                        <div className="max-w-[200px]">
+                          <DateInput
+                            value={newDraft.date}
+                            onChange={e =>
+                              setNewDraft(prev => ({ ...prev, date: e.target.value }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1818,6 +2118,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                         type="button"
                         onClick={() => {
                           setRawLabText('');
+                          setFirstLineOverrideDate('');
                           setShowIgnoredLines(false);
                         }}
                         className="text-[11px] font-medium text-slate-500 hover:text-rose-600"
@@ -1828,10 +2129,10 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   </div>
                   <textarea
                     id="lab-raw-text-input"
-                    rows={10}
+                    rows={9}
                     value={rawLabText}
                     onChange={e => setRawLabText(e.target.value)}
-                    placeholder={`ตัวอย่าง:\nHemoglobin 14.30 gm/dL (13.0 - 16.7)\nHematocrit 41.4 % (40.5 - 50.8)\nCreatinine 1.08 mg/dL\nCD4 Count 531 Cell / UL\nHIV Viral Load copy "0.00" copy/mL\nVDRL (RPR) Non reactive`}
+                    placeholder={`ตัวอย่าง:\nHemoglobin 14.30 gm/dL (13.0 - 16.7)\nHematocrit 41.4 % (40.5 - 50.8)\nCreatinine 1.08 mg/dL (0.51 - 1.17) 17-03-2568 09:44\nCD4 Count 531 Cell / UL 31-05-2564 15:50\nHIV Viral Load copy "0.00" copy/mL 21-03-2568 11:30\nVDRL (RPR) Non reactive 31-05-2564 12:04`}
                     className="w-full px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 resize-y"
                   />
                 </div>
@@ -1841,7 +2142,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
               <div className="lg:col-span-7 flex flex-col bg-white border border-slate-200 rounded-xl overflow-hidden">
                 <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-slate-800">
-                    ตัวอย่างค่าที่กรองได้ ({importDraftEntries.filter(i => i.selected).length} / {importDraftEntries.length} รายการ)
+                    ตัวอย่างค่าที่กรองได้ ({selectedEntries.length} / {importDraftEntries.length} รายการ)
                   </div>
                   {parsedLabResult.ignoredLines.length > 0 && (
                     <button
@@ -1856,7 +2157,13 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   )}
                 </div>
 
-                <div className="p-3 flex-1 overflow-y-auto max-h-[268px] space-y-2">
+                {importDateMode === 'per_lab' && distinctPerLabDates.length > 0 && (
+                  <div className="px-3 py-1.5 bg-emerald-50/70 border-b border-emerald-100 text-[11px] text-emerald-900">
+                    แยกตามวันที่: <strong>{distinctPerLabDates.length} วัน</strong> ({distinctPerLabDates.map(d => formatThaiDateBE(d)).join(', ')})
+                  </div>
+                )}
+
+                <div className="p-3 flex-1 overflow-y-auto max-h-[340px] space-y-2">
                   {importDraftEntries.length === 0 ? (
                     <div className="py-10 text-center text-xs text-slate-400">
                       {rawLabText.trim()
@@ -1868,13 +2175,20 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                       {importDraftEntries.map((item, idx) => {
                         const rowDef = ROWS.find(r => r.key === item.targetKey);
                         const isTextarea = item.targetKey === 'cbc' || item.targetKey === 'cxr';
+                        const existingCheck =
+                          importDateMode === 'per_lab'
+                            ? getEntryExistingStatus(item)
+                            : { status: 'new' as const };
+
                         return (
                           <div
                             key={`${item.key}-${idx}`}
                             className={`p-2 rounded-lg border text-xs transition-colors ${
-                              item.selected
-                                ? 'bg-emerald-50/40 border-emerald-200'
-                                : 'bg-slate-50/70 border-slate-200 opacity-60'
+                              !item.selected
+                                ? 'bg-slate-50/70 border-slate-200 opacity-60'
+                                : existingCheck.status === 'conflict' && !item.overwriteConflict
+                                ? 'bg-rose-50/50 border-rose-200'
+                                : 'bg-emerald-50/40 border-emerald-200'
                             }`}
                           >
                             <div className="flex items-start gap-2">
@@ -1884,31 +2198,71 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                                 onChange={() => handleToggleImportEntry(idx)}
                                 className="mt-1 h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
                               />
-                              <div className="flex-1 min-w-0 space-y-1">
+                              <div className="flex-1 min-w-0 space-y-1.5">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  {item.ambiguousHcvVlTiming ? (
-                                    <select
-                                      value={item.targetKey}
-                                      onChange={e =>
-                                        handleChangeImportEntryTarget(
-                                          idx,
-                                          e.target.value as 'hcvPreVl' | 'hcvPostVl'
-                                        )
-                                      }
-                                      className="text-xs font-semibold text-slate-800 bg-white border border-amber-300 rounded px-1.5 py-0.5 focus:outline-none focus:border-emerald-500"
-                                    >
-                                      <option value="hcvPreVl">HCV VL ก่อนการรักษา</option>
-                                      <option value="hcvPostVl">HCV VL หลังการรักษา</option>
-                                    </select>
-                                  ) : (
-                                    <span className="font-semibold text-slate-800">
-                                      {item.label}
-                                    </span>
-                                  )}
-                                  {item.note && (
-                                    <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                                      {item.note}
-                                    </span>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {item.ambiguousHcvVlTiming ? (
+                                      <select
+                                        value={item.targetKey}
+                                        onChange={e =>
+                                          handleChangeImportEntryTarget(
+                                            idx,
+                                            e.target.value as 'hcvPreVl' | 'hcvPostVl'
+                                          )
+                                        }
+                                        className="text-xs font-semibold text-slate-800 bg-white border border-amber-300 rounded px-1.5 py-0.5 focus:outline-none focus:border-emerald-500"
+                                      >
+                                        <option value="hcvPreVl">HCV VL ก่อนการรักษา</option>
+                                        <option value="hcvPostVl">HCV VL หลังการรักษา</option>
+                                      </select>
+                                    ) : (
+                                      <span className="font-semibold text-slate-800">
+                                        {item.label}
+                                      </span>
+                                    )}
+                                    {item.note && (
+                                      <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                                        {item.note}
+                                      </span>
+                                    )}
+                                    {importDateMode === 'per_lab' && existingCheck.status === 'identical' && (
+                                      <span className="text-[10px] text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200">
+                                        ค่าตรงกับเดิม (ข้าม)
+                                      </span>
+                                    )}
+                                    {importDateMode === 'per_lab' && existingCheck.status === 'conflict' && (
+                                      <span className="inline-flex items-center gap-1 text-[10px] text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                                        เดิม: <strong>{existingCheck.existingVal}</strong>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleToggleImportEntryOverwrite(
+                                              idx,
+                                              !item.overwriteConflict
+                                            )
+                                          }
+                                          className="underline font-semibold hover:text-rose-900 ml-0.5"
+                                        >
+                                          {item.overwriteConflict ? 'เปลี่ยนเป็นเก็บเดิม' : 'ใช้ค่าใหม่ทับเดิม'}
+                                        </button>
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {importDateMode === 'per_lab' && (
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <span className="text-[10px] text-slate-500">
+                                        {item.targetDate || item.detectedDate ? 'วันที่:' : 'วันที่สำรอง:'}
+                                      </span>
+                                      <div className="w-[140px]">
+                                        <DateInput
+                                          value={getEntryEffectiveDate(item)}
+                                          onChange={e =>
+                                            handleChangeImportEntryDate(idx, e.target.value)
+                                          }
+                                        />
+                                      </div>
+                                    </div>
                                   )}
                                 </div>
 
@@ -1956,7 +2310,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   {showIgnoredLines && parsedLabResult.ignoredLines.length > 0 && (
                     <div className="mt-2 pt-2 border-t border-slate-200">
                       <div className="text-[11px] font-semibold text-slate-500 mb-1">
-                        บรรทัดที่ระบบข้าม (วันที่ / หมายเหตุ / รายการที่ไม่ได้เก็บข้อมูล):
+                        บรรทัดที่ระบบข้าม (หมายเหตุ / รายการที่ไม่ได้เก็บข้อมูล):
                       </div>
                       <ul className="space-y-0.5 text-[10px] font-mono text-slate-500 bg-slate-50 p-2 rounded border border-slate-200 max-h-32 overflow-y-auto">
                         {parsedLabResult.ignoredLines.map((line, i) => (
@@ -1971,7 +2325,25 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
 
                 <div className="px-3 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] text-slate-500">
-                    วันที่จะใช้: <strong className="text-slate-700 tabular-nums">{formatThaiDateBE(newDraft.date)}</strong>
+                    {importDateMode === 'per_lab' ? (
+                      <>
+                        จะบันทึกแยกตามวันที่:{' '}
+                        <strong className="text-slate-700 tabular-nums">
+                          {distinctPerLabDates.length} วัน
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        วันที่จะใช้:{' '}
+                        <strong className="text-slate-700 tabular-nums">
+                          {formatThaiDateBE(
+                            importDateMode === 'first_line'
+                              ? resolvedFirstLineDate
+                              : newDraft.date
+                          )}
+                        </strong>
+                      </>
+                    )}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -1994,17 +2366,20 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                     <button
                       type="button"
                       onClick={handleApplyImportedText}
-                      disabled={importDraftEntries.filter(i => i.selected && hasValue(i.value)).length === 0}
+                      disabled={selectedEntries.length === 0}
                       className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                     >
-                      นำค่าลงช่องเพิ่ม Lab ใหม่
+                      {importDateMode === 'per_lab'
+                        ? `บันทึกผล Lab ตามวันที่ (${distinctPerLabDates.length} วัน)`
+                        : 'นำค่าลงช่องเพิ่ม Lab ใหม่'}
                     </button>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* Conflict Warning Banner (Duplicate Date with Mismatching Values) */}
         {conflictAlert && (

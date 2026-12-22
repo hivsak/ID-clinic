@@ -12,6 +12,70 @@ interface PepTabProps {
 
 type PepType = 'oPEP' | 'nPEP';
 
+const OPEP_PORTAL_URL = 'https://ic-theta.vercel.app/';
+const OPEP_QR_IMAGE_SRC = '/assets/aistudio/Screen_Shot_2569-12-19_at_14.51.10_86bed227.png';
+
+const OpepPortalNotice: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+    const [copied, setCopied] = useState(false);
+
+    const handleCopy = async () => {
+        try {
+            await navigator.clipboard.writeText(OPEP_PORTAL_URL);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            setCopied(false);
+        }
+    };
+
+    return (
+        <div className={`rounded-lg border border-blue-200 bg-blue-50/70 ${compact ? 'p-3 space-y-2.5' : 'p-4 space-y-3'}`}>
+            <div className="space-y-1 text-center">
+                <p className={`font-semibold text-blue-900 ${compact ? 'text-xs' : 'text-sm'}`}>
+                    กรณี oPEP กรุณาบันทึกข้อมูลในระบบเว็บนี้
+                </p>
+                <p className="text-xs text-blue-700">
+                    คลิกลิงก์ด้านล่างหรือสแกน QR Code เพื่อเข้าสู่ระบบบันทึก oPEP
+                </p>
+            </div>
+
+            <div className="flex justify-center">
+                <div className="bg-white p-2.5 rounded-lg border border-blue-100 shadow-sm">
+                    <img
+                        src={OPEP_QR_IMAGE_SRC}
+                        alt="QR Code สำหรับบันทึกข้อมูล oPEP"
+                        className={`${compact ? 'w-32 h-32' : 'w-48 h-48'} object-contain`}
+                    />
+                </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+                <a
+                    href={OPEP_PORTAL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                    <span>เปิดระบบบันทึก oPEP</span>
+                    <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                    </svg>
+                </a>
+                <div className="flex items-center justify-between gap-2 bg-white border border-blue-200 rounded-lg px-2.5 py-1.5">
+                    <span className="text-xs text-slate-600 truncate select-all">{OPEP_PORTAL_URL}</span>
+                    <button
+                        type="button"
+                        onClick={handleCopy}
+                        className="text-xs font-semibold text-blue-700 hover:text-blue-900 shrink-0"
+                    >
+                        {copied ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
 const EditPepModal: React.FC<{
     isOpen: boolean;
     record: PepRecord | null;
@@ -32,7 +96,7 @@ const EditPepModal: React.FC<{
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 z-[100] flex justify-center items-center p-4" onClick={onClose}>
-            <div className="bg-white rounded-lg shadow-xl w-full max-w-md" onClick={e => e.stopPropagation()}>
+            <div className="bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
                 <div className="p-4 border-b flex justify-between items-center">
                     <h3 className="font-semibold text-gray-800">แก้ไขข้อมูล PEP</h3>
                     <button onClick={onClose} className="text-gray-400 hover:text-gray-600">&times;</button>
@@ -63,12 +127,13 @@ const EditPepModal: React.FC<{
                                     value="oPEP" 
                                     checked={type === 'oPEP'} 
                                     onChange={() => setType('oPEP')}
-                                    className="h-4 w-4 text-emerald-600 focus:ring-emerald-500 border-gray-300"
+                                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
                                 />
                                 <span className="ml-2 text-sm text-gray-700">oPEP</span>
                             </label>
                         </div>
                     </div>
+                    {type === 'oPEP' && <OpepPortalNotice compact />}
                     <div className="flex justify-end gap-2 pt-2">
                         <button onClick={onClose} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">ยกเลิก</button>
                         <button 
@@ -90,7 +155,7 @@ export const PepTab: React.FC<PepTabProps> = ({ patient, onUpdatePatient }) => {
     const [editingRecord, setEditingRecord] = useState<PepRecord | null>(null);
 
     const handleAddPepRecord = () => {
-        if (!newDate) return;
+        if (newType === 'oPEP' || !newDate) return;
 
         const newRecord: PepRecord = {
             id: `pep-${Date.now()}`,
@@ -125,10 +190,6 @@ export const PepTab: React.FC<PepTabProps> = ({ patient, onUpdatePatient }) => {
                 <h3 className="text-xl font-semibold text-gray-800 mb-6">บันทึกประวัติการรับ PEP</h3>
                 <div className="space-y-4">
                     <div>
-                        <label htmlFor="pepDate" className={labelClass}>วันที่มาตรวจ</label>
-                        <DateInput id="pepDate" value={newDate} onChange={e => setNewDate(e.target.value)} />
-                    </div>
-                    <div>
                         <label className={labelClass}>ประเภท PEP</label>
                         <div className="flex gap-4 mt-2">
                             <label className="flex items-center cursor-pointer">
@@ -149,15 +210,26 @@ export const PepTab: React.FC<PepTabProps> = ({ patient, onUpdatePatient }) => {
                                     value="oPEP" 
                                     checked={newType === 'oPEP'} 
                                     onChange={() => setNewType('oPEP')}
-                                    className="h-4 w-4 text-emerald-600 focus:ring-emerald-500 border-gray-300"
+                                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
                                 />
                                 <span className="ml-2 text-sm text-gray-700">oPEP</span>
                             </label>
                         </div>
                     </div>
-                    <button onClick={handleAddPepRecord} className="w-full flex items-center justify-center gap-x-2 px-4 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">
-                        <PlusIcon className="h-4 w-4" /> บันทึกข้อมูล
-                    </button>
+
+                    {newType === 'oPEP' ? (
+                        <OpepPortalNotice />
+                    ) : (
+                        <>
+                            <div>
+                                <label htmlFor="pepDate" className={labelClass}>วันที่มาตรวจ</label>
+                                <DateInput id="pepDate" value={newDate} onChange={e => setNewDate(e.target.value)} />
+                            </div>
+                            <button onClick={handleAddPepRecord} className="w-full flex items-center justify-center gap-x-2 px-4 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">
+                                <PlusIcon className="h-4 w-4" /> บันทึกข้อมูล
+                            </button>
+                        </>
+                    )}
                 </div>
             </div>
 

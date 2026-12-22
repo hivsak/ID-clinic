@@ -137,7 +137,10 @@ export const UnderlyingDiseasesTab: React.FC<UnderlyingDiseasesTabProps> = ({ pa
                         disabled={!isChanged}
                         className={`px-6 py-2 text-sm font-medium text-white rounded-lg shadow-sm transition-all ${isChanged ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-gray-300 cursor-not-allowed'}`}
                     >
-                        <SwapLabel text={isChanged ? 'บันทึกข้อมูล' : 'บันทึกแล้ว'} />
+                        <SwapLabel
+                            text={isChanged ? 'บันทึกข้อมูล' : 'บันทึกแล้ว'}
+                            reserveLabels={['บันทึกข้อมูล', 'บันทึกแล้ว']}
+                        />
                     </button>
                 </div>
             </div>

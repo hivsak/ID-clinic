@@ -196,7 +196,10 @@ export const TestHistoryCard = <T extends {id: string; date: string} & Record<K,
                     className={`flex items-center gap-x-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${isAdding ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'}`}
                 >
                     <PlusIcon className="h-3.5 w-3.5" />
-                    <SwapLabel text={isAdding ? 'ยกเลิก' : 'เพิ่มผล'} />
+                    <SwapLabel
+                        text={isAdding ? 'ยกเลิก' : 'เพิ่มผล'}
+                        reserveLabels={['ยกเลิก', 'เพิ่มผล']}
+                    />
                 </button>
             </div>
             

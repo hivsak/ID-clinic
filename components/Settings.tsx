@@ -948,7 +948,10 @@ export const Settings: React.FC = () => {
                                 {isConfirmingUiSave && (
                                     <SquareGridLoader size="xs" className="text-white" />
                                 )}
-                                <SwapLabel text={isConfirmingUiSave ? 'กำลังบันทึก...' : 'ยืนยัน'} />
+                                <SwapLabel
+                                    text={isConfirmingUiSave ? 'กำลังบันทึก...' : 'ยืนยัน'}
+                                    reserveLabels={['กำลังบันทึก...', 'ยืนยัน']}
+                                />
                             </button>
                         </div>
                     </div>

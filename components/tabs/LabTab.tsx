@@ -2086,14 +2086,20 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   : 'text-emerald-700 bg-white border-emerald-300 hover:bg-emerald-50'
               }`}
             >
-              <SwapLabel text={isTextImportOpen ? 'ปิดช่องนำเข้า Text' : 'นำเข้าจาก Text'} />
+              <SwapLabel
+                text={isTextImportOpen ? 'ปิดช่องนำเข้า Text' : 'นำเข้าจาก Text'}
+                reserveLabels={['ปิดช่องนำเข้า Text', 'นำเข้าจาก Text']}
+              />
             </button>
             <button
               type="button"
               onClick={() => setShowExtraLabs(prev => !prev)}
               className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
             >
-              <SwapLabel text={showExtraLabs ? 'ซ่อน Lab เพิ่มเติม' : 'แสดง Lab เพิ่มเติม'} />
+              <SwapLabel
+                text={showExtraLabs ? 'ซ่อน Lab เพิ่มเติม' : 'แสดง Lab เพิ่มเติม'}
+                reserveLabels={['ซ่อน Lab เพิ่มเติม', 'แสดง Lab เพิ่มเติม']}
+              />
             </button>
             <button
               type="button"
@@ -2102,7 +2108,10 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 disabled:opacity-60 disabled:cursor-wait transition-colors"
             >
               <DownloadIcon className="w-3.5 h-3.5" />
-              <SwapLabel text={isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'} />
+              <SwapLabel
+                text={isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'}
+                reserveLabels={['กำลังสร้าง PDF...', 'บันทึก PDF']}
+              />
             </button>
             <button
               type="button"
@@ -2284,6 +2293,10 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                             ? 'ซ่อนบรรทัดที่ข้าม'
                             : `ดูบรรทัดที่ข้าม (${parsedLabResult.ignoredLines.length})`
                         }
+                        reserveLabels={[
+                          'ซ่อนบรรทัดที่ข้าม',
+                          `ดูบรรทัดที่ข้าม (${parsedLabResult.ignoredLines.length})`,
+                        ]}
                       />
                     </button>
                   )}
@@ -2381,6 +2394,10 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                                                 ? 'เปลี่ยนเป็นเก็บเดิม'
                                                 : 'ใช้ค่าใหม่ทับเดิม'
                                             }
+                                            reserveLabels={[
+                                              'เปลี่ยนเป็นเก็บเดิม',
+                                              'ใช้ค่าใหม่ทับเดิม',
+                                            ]}
                                           />
                                         </button>
                                       </span>
@@ -2499,6 +2516,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                             ? 'ยกเลิกเลือกทั้งหมด'
                             : 'เลือกทั้งหมด'
                         }
+                        reserveLabels={['ยกเลิกเลือกทั้งหมด', 'เลือกทั้งหมด']}
                       />
                     </button>
                     <button

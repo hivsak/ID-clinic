@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 interface SwapLabelProps {
   text: string;
+  reserveLabels?: string[];
   className?: string;
 }
 
@@ -11,9 +12,10 @@ const SWAP_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)';
 /**
  * Downward text-swap label animation triggered whenever `text` changes.
  * Mirrors the blur + opacity + translateY(-120% -> 0 -> 120%) feel while
- * preserving the host button's exact original colors, shape, and padding.
+ * preserving the host button's exact original colors, shape, padding, and
+ * optionally locking width to the longest label in `reserveLabels`.
  */
-export const SwapLabel: React.FC<SwapLabelProps> = ({ text, className = '' }) => {
+export const SwapLabel: React.FC<SwapLabelProps> = ({ text, reserveLabels, className = '' }) => {
   const [state, setState] = useState<{ current: string; prev: string | null; id: number }>({
     current: text,
     prev: null,
@@ -98,8 +100,17 @@ export const SwapLabel: React.FC<SwapLabelProps> = ({ text, className = '' }) =>
 
   return (
     <span
-      className={`inline-grid overflow-hidden align-middle py-[0.2em] -my-[0.2em] ${className}`}
+      className={`inline-grid justify-items-center overflow-hidden align-middle py-[0.2em] -my-[0.2em] ${className}`}
     >
+      {reserveLabels?.map((label, idx) => (
+        <span
+          key={`sizer-${idx}`}
+          aria-hidden="true"
+          className="col-start-1 row-start-1 invisible pointer-events-none select-none whitespace-nowrap"
+        >
+          {label}
+        </span>
+      ))}
       {state.prev !== null && (
         <span
           key={`exit-${state.id}`}

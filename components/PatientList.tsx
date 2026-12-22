@@ -282,19 +282,19 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                         onClick={() => setTptFilter(!tptFilter)}
                         className={`neu-filter-pill px-4 py-1.5 text-xs font-bold rounded-full border transition-all duration-300 ${tptFilter ? 'neu-filter-pill-active bg-emerald-100 text-emerald-700 border-emerald-200 shadow-sm scale-105' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:scale-105'}`}
                     >
-                        <SwapLabel text={tptFilter ? '✓ TPT' : 'TPT'} />
+                        <SwapLabel text={tptFilter ? '✓ TPT' : 'TPT'} reserveLabels={['✓ TPT', 'TPT']} />
                     </button>
                     <button 
                         onClick={() => setPrepFilter(!prepFilter)}
                         className={`neu-filter-pill px-4 py-1.5 text-xs font-bold rounded-full border transition-all duration-300 ${prepFilter ? 'neu-filter-pill-active bg-indigo-100 text-indigo-700 border-indigo-200 shadow-sm scale-105' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:scale-105'}`}
                     >
-                        <SwapLabel text={prepFilter ? '✓ PrEP' : 'PrEP'} />
+                        <SwapLabel text={prepFilter ? '✓ PrEP' : 'PrEP'} reserveLabels={['✓ PrEP', 'PrEP']} />
                     </button>
                     <button 
                         onClick={() => setPepFilter(!pepFilter)}
                         className={`neu-filter-pill px-4 py-1.5 text-xs font-bold rounded-full border transition-all duration-300 ${pepFilter ? 'neu-filter-pill-active bg-purple-100 text-purple-700 border-purple-200 shadow-sm scale-105' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:border-slate-300 hover:scale-105'}`}
                     >
-                        <SwapLabel text={pepFilter ? '✓ PEP' : 'PEP'} />
+                        <SwapLabel text={pepFilter ? '✓ PEP' : 'PEP'} reserveLabels={['✓ PEP', 'PEP']} />
                     </button>
                 </div>
 

@@ -635,6 +635,7 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   <SmartCardIcon className="w-4 h-4" />
                   <SwapLabel
                     text={isReadingCard ? 'กำลังอ่านบัตร...' : 'อ่านข้อมูลจากบัตรที่เสียบอยู่'}
+                    reserveLabels={['กำลังอ่านบัตร...', 'อ่านข้อมูลจากบัตรที่เสียบอยู่']}
                   />
                 </button>
               </div>
@@ -893,6 +894,10 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                                   ? 'ซ่อนข้อความดิบที่เครื่องอ่านได้'
                                   : 'ดูข้อความดิบที่เครื่องอ่านได้ (RAW OCR)'
                               }
+                              reserveLabels={[
+                                'ซ่อนข้อความดิบที่เครื่องอ่านได้',
+                                'ดูข้อความดิบที่เครื่องอ่านได้ (RAW OCR)',
+                              ]}
                             />
                           </button>
                           {showRawOcr && (

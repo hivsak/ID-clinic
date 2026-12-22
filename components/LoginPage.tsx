@@ -192,7 +192,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                         disabled={isLoading}
                         className={`w-full flex justify-center py-3.5 px-4 border border-transparent text-sm font-semibold rounded-xl text-white shadow-lg shadow-emerald-500/30 ${isLoading ? 'bg-emerald-400 cursor-not-allowed' : 'bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 transform hover:-translate-y-1 hover:shadow-emerald-500/50'} focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 transition-all duration-300`}
                     >
-                        <SwapLabel text={isLoading ? 'กำลังบันทึก...' : 'ลงทะเบียน'} />
+                        <SwapLabel
+                            text={isLoading ? 'กำลังบันทึก...' : 'ลงทะเบียน'}
+                            reserveLabels={['กำลังบันทึก...', 'ลงทะเบียน']}
+                        />
                     </button>
                 </div>
                 <div className="text-center mt-6">

@@ -315,6 +315,7 @@ export const HivTextImportPanel: React.FC<HivTextImportPanelProps> = ({
             >
               <SwapLabel
                 text={draftEvents.every((e) => e.selected) ? 'ยกเลิกเลือกทั้งหมด' : 'เลือกทั้งหมด'}
+                reserveLabels={['ยกเลิกเลือกทั้งหมด', 'เลือกทั้งหมด']}
               />
             </button>
           </div>
@@ -575,6 +576,7 @@ export const HivTextImportPanel: React.FC<HivTextImportPanelProps> = ({
                           >
                             <SwapLabel
                               text={expandedOiId === ev.tempId ? 'ซ่อนตัวเลือกเชื้อ' : '+ แก้ไขรายการเชื้อ'}
+                              reserveLabels={['ซ่อนตัวเลือกเชื้อ', '+ แก้ไขรายการเชื้อ']}
                             />
                           </button>
                         </div>

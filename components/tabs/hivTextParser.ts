@@ -261,7 +261,7 @@ export const parseArvRegimenText = (rawPhrase: string): ParsedRegimenResult => {
   let core = cleaned
     .replace(/\b\d+\s*(?:x\s*\d+|tab(?:s)?|cap(?:s)?|mg|ml|เม็ด)\b.*$/i, '')
     .replace(/\b(?:od|bid|tid|qid|po|hs|pc|ac)\b.*$/i, '')
-    .replace(/\s+(?:เพราะ|เนื่องจาก|เหตุผล|by|due\s+to|because|reason|s\/e|se|adr|ผลข้างเคียง).*$/i, '')
+    .replace(/\s+(?:with|ร่วมกับ|และเป็น|เพราะ|เนื่องจาก|เหตุผล|by|due\s+to|because|reason|s\/e|se|adr|ผลข้างเคียง)\b.*$/i, '')
     .trim();
 
   if (!core) core = cleaned;
@@ -566,41 +566,80 @@ const isArtStartLine = (text: string): { matched: boolean; isRestart: boolean; d
 };
 
 const isArtChangeLine = (text: string): { matched: boolean; fromPart: string; toPart: string; reasonPart: string } => {
-  // e.g. "Switch TLD to Kocitaf due to Cr high" / "เปลี่ยนสูตรจาก TLD เป็น Kocitaf" / "เปลี่ยนยาเป็น Kocitaf"
+  const splitReason = (raw: string): { main: string; reason: string } => {
+    const parts = raw
+      .trim()
+      .split(/\s+(?:due\s+to|because|reason|s\/e|adr|เพราะ|เนื่องจาก|เหตุผล|ผลข้างเคียง)\s*[:\-]?\s*/i);
+    return {
+      main: (parts[0] || '').trim(),
+      reason: parts.slice(1).join(' ').trim(),
+    };
+  };
+
+  // e.g. "Switch TLD to Kocitaf due to Cr high"
   const enFull = text.match(/(?:switch(?:ed)?|change(?:d)?|adjust(?:ed)?|shift(?:ed)?)\s+(?:from\s+)?(.+?)\s+(?:to|->|→)\s+(.+)/i);
   if (enFull) {
     const left = enFull[1].replace(/\b(?:art|arv|regimen|ยา|สูตร)\b/gi, '').trim();
-    const rightRaw = enFull[2].trim();
-    const reasonSplit = rightRaw.split(/\s+(?:due\s+to|because|reason|s\/e|adr|เพราะ|เนื่องจาก|เหตุผล|ผลข้างเคียง)\s*[:\-]?\s*/i);
+    const { main, reason } = splitReason(enFull[2]);
     return {
       matched: true,
       fromPart: left,
-      toPart: reasonSplit[0] || '',
-      reasonPart: reasonSplit.slice(1).join(' ').trim(),
+      toPart: main,
+      reasonPart: reason,
     };
   }
 
-  const thFull = text.match(/(?:เปลี่ยนสูตรยา|เปลี่ยนสูตร|เปลี่ยนยา|ปรับยา|ปรับสูตร)\s*(?:จาก\s*(.+?))?\s*(?:เป็น|->|→)\s*(.+)/i);
+  // e.g. "เปลี่ยนสูตรจาก TLD เป็น Kocitaf" / "เปลี่ยนเป็น TDF/3TC/EFV" / "เปลี่ยน TLD -> Kocitaf"
+  const thFull = text.match(/(?:เปลี่ยนสูตรยา|เปลี่ยนสูตร|เปลี่ยนยา|ปรับยา|ปรับสูตร|เปลี่ยน)\s*(?:จาก\s*(.+?))?\s*(?:เป็น|->|→)\s*(.+)/i);
   if (thFull) {
-    const rightRaw = thFull[2].trim();
-    const reasonSplit = rightRaw.split(/\s+(?:เพราะ|เนื่องจาก|เหตุผล|ผลข้างเคียง|due\s+to|because|reason|s\/e|adr)\s*[:\-]?\s*/i);
+    const { main, reason } = splitReason(thFull[2]);
     return {
       matched: true,
       fromPart: (thFull[1] || '').trim(),
-      toPart: reasonSplit[0] || '',
-      reasonPart: reasonSplit.slice(1).join(' ').trim(),
+      toPart: main,
+      reasonPart: reason,
     };
+  }
+
+  // e.g. "เปลี่ยนยา TDF/3TC/EFV" / "เปลี่ยน TDF/3TC/EFV" / "เปลี่ยนยา Kocitaf เพราะเวียนหัว"
+  const thDirect = text.match(/^(?:[\s,\-–—•*]*)(เปลี่ยนสูตรยา|เปลี่ยนสูตร|เปลี่ยนยา|ปรับยา|ปรับสูตร|เปลี่ยน)\s*[:\-]?\s*(.+)/i);
+  if (thDirect) {
+    const keyword = thDirect[1];
+    const explicitMedKeyword = /ยา|สูตร/.test(keyword);
+    const { main, reason } = splitReason(thDirect[2]);
+
+    if (explicitMedKeyword) {
+      return {
+        matched: true,
+        fromPart: '',
+        toPart: main,
+        reasonPart: reason,
+      };
+    }
+
+    // For bare "เปลี่ยน <rest>", match when <rest> represents a drug/regimen (avoid matching เปลี่ยนสิทธิ/เปลี่ยนที่อยู่/เปลี่ยนนัด etc.)
+    const isNonDrugThai = /^(?:สิทธิ์|สิทธิ|ที่อยู่|เบอร์|โทรศัพท์|นัด|วันนัด|โรงพยาบาล|รพ\.?|ชื่อ|นามสกุล|คำนำหน้า|แพทย์|หมอ|ห้อง|คลินิก|บัตร|แผนก|เวลา)/i.test(main);
+    if (!isNonDrugThai && main) {
+      const parsedTo = parseArvRegimenText(main);
+      if (parsedTo.drugs.length > 0 || /[A-Za-z].*\/.*|[A-Za-z]{2,}/.test(main)) {
+        return {
+          matched: true,
+          fromPart: '',
+          toPart: main,
+          reasonPart: reason,
+        };
+      }
+    }
   }
 
   const enToOnly = text.match(/(?:switch(?:ed)?|change(?:d)?)\s+(?:art|arv|regimen)?\s*(?:to|->|→)?\s*(.+)/i);
   if (enToOnly && !/นัด|appointment|hospital|โรงพยาบาล|รพ\.|สิทธิ์|สิทธิ/i.test(enToOnly[1])) {
-    const rightRaw = enToOnly[1].trim();
-    const reasonSplit = rightRaw.split(/\s+(?:due\s+to|because|reason|s\/e|adr|เพราะ|เนื่องจาก|เหตุผล|ผลข้างเคียง)\s*[:\-]?\s*/i);
+    const { main, reason } = splitReason(enToOnly[1]);
     return {
       matched: true,
       fromPart: '',
-      toPart: reasonSplit[0] || '',
-      reasonPart: reasonSplit.slice(1).join(' ').trim(),
+      toPart: main,
+      reasonPart: reason,
     };
   }
 
@@ -673,6 +712,38 @@ const isExplicitNewActionLine = (line: string): boolean => {
   return false;
 };
 
+const splitInlineArtStartLine = (line: string): string[] => {
+  // Match inline Start / Restart / เริ่มยา that occurs mid-sentence after non-date text
+  const re = /(?:^|[\s,;(\-/])(re-?start(?:ed)?|start(?:ed)?|เริ่มใหม่|กลับมาเริ่มยา|เริ่มกินยา|เริ่มรับยา|เริ่มยา|เริ่ม\s*(?:art|arv))\b(?:\s+(?:art|arv|haart|ยาต้าน|ยา))?/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = re.exec(line)) !== null) {
+    const keywordStart = match.index + (match[0].length - match[0].trimStart().length);
+    // Adjust if leading delimiter char (comma/semicolon/slash/paren/dash) was consumed
+    const leadingDelim = match[0].match(/^[\s,;(\-/]+/);
+    const actualStart = match.index + (leadingDelim ? leadingDelim[0].length : 0);
+    if (actualStart <= 0 && keywordStart <= 0) continue;
+
+    const beforeRaw = line.slice(0, actualStart);
+    const beforeClean = beforeRaw
+      .replace(/[\s,;\-–—/]+$/, '')
+      .replace(/\s+(?:and|then|และ|แล้ว|จึง|เลย|พร้อม|กับ)$/i, '')
+      .trim();
+    const afterClean = line.slice(actualStart).trim();
+
+    if (!beforeClean || !afterClean) continue;
+    // Do NOT split when `before` is purely a date like "4/6/2568 Start TLD"
+    if (!stripAnyDateFromLine(beforeClean)) continue;
+    // Do NOT split TPT / prophylaxis / anti-TB starts
+    if (!isArtStartLine(afterClean).matched) continue;
+    // Avoid splitting inside a diagnosis line's "สาเหตุที่..." only? No, splitting "Dx 4/6/2568 Start ARV TLD" IS desired!
+
+    return [beforeClean, afterClean];
+  }
+
+  return [line];
+};
+
 export const parseHivHistoryText = (
   rawText: string,
   existingLastRegimen?: string
@@ -682,18 +753,36 @@ export const parseHivHistoryText = (
     .replace(/\r/g, '\n')
     .replace(/[\u00A0\u200B\uFEFF]/g, ' ');
 
-  const lines = normalized
+  const rawLines = normalized
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !/^[-=_*]{4,}$/.test(l));
 
-  if (lines.length === 0) {
+  if (rawLines.length === 0) {
     return { events: [], ignoredLines: [] };
   }
 
-  // Group raw lines into event blocks
+  // Split any inline "Start ARV / Start ยา / Start <drug>" clauses onto their own line
+  const lines: string[] = [];
+  for (const rl of rawLines) {
+    const parts = splitInlineArtStartLine(rl);
+    lines.push(...parts);
+  }
+
+  // Group raw lines into event blocks (keep diagnosis continuation lines with the most recent DIAGNOSIS block)
   const blocks: string[][] = [];
+  let lastDiagnosisBlockIdx = -1;
   for (const line of lines) {
+    const isDiagContinuation =
+      lastDiagnosisBlockIdx >= 0 &&
+      blocks.length - 1 > lastDiagnosisBlockIdx &&
+      /^(?:initial\s+)?cd4\b/i.test(line.trim());
+
+    if (isDiagContinuation) {
+      blocks[lastDiagnosisBlockIdx].push(line);
+      continue;
+    }
+
     const startsNew =
       blocks.length === 0 ||
       startsWithDate(line) ||
@@ -702,6 +791,11 @@ export const parseHivHistoryText = (
 
     if (startsNew) {
       blocks.push([line]);
+      if (isDiagnosisLine(line)) {
+        lastDiagnosisBlockIdx = blocks.length - 1;
+      } else if (startsWithDate(line)) {
+        lastDiagnosisBlockIdx = -1;
+      }
     } else {
       blocks[blocks.length - 1].push(line);
     }
@@ -712,16 +806,21 @@ export const parseHivHistoryText = (
   let runningRegimen = existingLastRegimen && existingLastRegimen !== '-' && existingLastRegimen !== 'N/A'
     ? existingLastRegimen
     : '';
+  let lastSeenDate = '';
 
   const makeTempId = (idx: number) => `imp-hiv-${idx}-${Math.random().toString(36).slice(2, 7)}`;
 
   blocks.forEach((blockLines, blockIdx) => {
     const fullText = blockLines.join('\n');
     const firstLine = blockLines[0];
-    const blockDate =
+    const explicitBlockDate =
       extractAnyDateIso(firstLine) ||
       blockLines.map(extractAnyDateIso).find((d): d is string => Boolean(d)) ||
       '';
+    if (explicitBlockDate) {
+      lastSeenDate = explicitBlockDate;
+    }
+    const blockDate = explicitBlockDate;
 
     // 1. DIAGNOSIS Block
     if (isDiagnosisLine(firstLine)) {
@@ -853,15 +952,21 @@ export const parseHivHistoryText = (
       return;
     }
 
-    // 3. ART_START (includes Start & Restart)
+    // 3. ART_START (includes Start & Restart; inherits previous date if omitted)
     const artStart = isArtStartLine(bodyText);
     if (artStart.matched) {
+      const startDate = blockDate || lastSeenDate || '';
+      const startWarnings: string[] = [];
+      if (!startDate) {
+        startWarnings.push('ไม่พบวันที่ กรุณาระบุวันที่เอง');
+      }
+
       const drugParsed = parseArvRegimenText(artStart.drugPart || bodyText);
       const unknownDrugs = drugParsed.unknownDrugs;
       if (unknownDrugs.length > 0) {
-        warnings.push(`ไม่พบชื่อยา "${unknownDrugs.join(', ')}" ในระบบ กรุณาตรวจสอบและเลือกสูตรยาด้วยตนเอง`);
+        startWarnings.push(`ไม่พบชื่อยา "${unknownDrugs.join(', ')}" ในระบบ กรุณาตรวจสอบและเลือกสูตรยาด้วยตนเอง`);
       } else if (!drugParsed.regimen) {
-        warnings.push(`ไม่พบสูตรยาที่ตรงกับข้อมูลในระบบ จากข้อความ "${artStart.drugPart || bodyText}"`);
+        startWarnings.push(`ไม่พบสูตรยาที่ตรงกับข้อมูลในระบบ จากข้อความ "${artStart.drugPart || bodyText}"`);
       }
 
       if (drugParsed.regimen) runningRegimen = drugParsed.regimen;
@@ -876,11 +981,11 @@ export const parseHivHistoryText = (
         tempId: makeTempId(events.length),
         selected: true,
         type: MedicalEventType.ART_START,
-        date: blockDate,
+        date: startDate,
         title: EVENT_TYPE_LABEL_MAP[MedicalEventType.ART_START],
         details,
         sourceText: fullText,
-        warnings,
+        warnings: startWarnings,
         unknownDrugs,
         isRestart: artStart.isRestart,
       });
@@ -891,11 +996,11 @@ export const parseHivHistoryText = (
           tempId: makeTempId(events.length),
           selected: true,
           type: MedicalEventType.OPPORTUNISTIC_INFECTION,
-          date: blockDate,
+          date: startDate,
           title: EVENT_TYPE_LABEL_MAP[MedicalEventType.OPPORTUNISTIC_INFECTION],
           details: { infections: ois },
           sourceText: fullText,
-          warnings: blockDate ? [] : ['ไม่พบวันที่ติดเชื้อ กรุณาระบุวันที่เอง'],
+          warnings: startDate ? [] : ['ไม่พบวันที่ติดเชื้อ กรุณาระบุวันที่เอง'],
           unknownDrugs: [],
         });
       }

@@ -308,7 +308,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [isTextImportOpen, setIsTextImportOpen] = useState<boolean>(false);
   const [rawLabText, setRawLabText] = useState<string>('');
-  const [importDateMode, setImportDateMode] = useState<'manual' | 'first_line' | 'per_lab'>('manual');
+  const [importDateMode, setImportDateMode] = useState<'manual' | 'first_line' | 'per_lab'>('first_line');
   const [firstLineOverrideDate, setFirstLineOverrideDate] = useState<string>('');
   const [importDraftEntries, setImportDraftEntries] = useState<
     Array<
@@ -472,7 +472,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     setPendingDeleteDate(null);
     setIsTextImportOpen(false);
     setRawLabText('');
-    setImportDateMode('manual');
+    setImportDateMode('first_line');
     setFirstLineOverrideDate('');
     setImportDraftEntries([]);
     setShowIgnoredLines(false);

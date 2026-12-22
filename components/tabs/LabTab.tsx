@@ -584,7 +584,23 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     );
   };
 
-  const handleApplyImportedText = () => {
+  const resetTextImportPanel = () => {
+    setIsTextImportOpen(false);
+    setRawLabText('');
+    setFirstLineOverrideDate('');
+    setImportDraftEntries([]);
+    setShowIgnoredLines(false);
+  };
+
+  const scrollTableToStart = () => {
+    requestAnimationFrame(() => {
+      if (tableScrollRef.current) {
+        tableScrollRef.current.scrollLeft = 0;
+      }
+    });
+  };
+
+  const handleFillNewLabFromImport = () => {
     const chosen = importDraftEntries.filter(
       item => item.selected && hasValue(item.value)
     );
@@ -592,6 +608,79 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
       setFeedbackBanner({
         type: 'warning',
         message: 'ไม่พบรายการผล Lab ที่เลือกสำหรับนำเข้า',
+      });
+      return;
+    }
+
+    let chosenDate = '';
+    let multiDateWarning = '';
+
+    if (importDateMode === 'per_lab') {
+      const validDates = Array.from<string>(
+        new Set<string>(
+          chosen
+            .map(item => getEntryEffectiveDate(item))
+            .filter(d => Boolean(d) && /^\d{4}-\d{2}-\d{2}$/.test(d))
+        )
+      );
+      if (validDates.length === 1) {
+        chosenDate = validDates[0];
+      } else {
+        chosenDate =
+          resolvedFirstLineDate && /^\d{4}-\d{2}-\d{2}$/.test(resolvedFirstLineDate)
+            ? resolvedFirstLineDate
+            : newDraft.date;
+        if (validDates.length > 1) {
+          multiDateWarning = ` (พบ ${validDates.length} วัน จึงรวมลงวันที่เดียว หากต้องการบันทึกแยกวันให้กดปุ่ม "บันทึก lab")`;
+        }
+      }
+    } else {
+      chosenDate =
+        importDateMode === 'first_line' ? resolvedFirstLineDate : newDraft.date;
+    }
+
+    if (!chosenDate || !/^\d{4}-\d{2}-\d{2}$/.test(chosenDate)) {
+      setFeedbackBanner({
+        type: 'error',
+        message: 'กรุณาระบุวันที่ผล Lab ให้ถูกต้อง (dd/mm/yyyy พ.ศ.)',
+      });
+      return;
+    }
+
+    const extraKeys = new Set(ROWS.filter(r => r.isExtra).map(r => r.key));
+    const importedHasExtra = chosen.some(item => extraKeys.has(item.targetKey));
+
+    setNewDraft(prev => {
+      const next: ColumnData = { ...prev, date: chosenDate };
+      for (const item of chosen) {
+        (next as Record<string, any>)[item.targetKey] = item.value.trim();
+      }
+      return next;
+    });
+
+    if (importedHasExtra) {
+      setShowExtraLabs(true);
+    }
+
+    resetTextImportPanel();
+    setConflictAlert(null);
+    setFeedbackBanner({
+      type: multiDateWarning ? 'warning' : 'success',
+      message: `นำเข้าผล Lab ${chosen.length} รายการลงช่องเพิ่ม Lab ใหม่แล้ว (วันที่ ${formatThaiDateBE(
+        chosenDate
+      )})${multiDateWarning} กรุณาตรวจสอบวันที่และกดปุ่ม "บันทึก"`,
+    });
+    scrollTableToStart();
+  };
+
+  const handleSaveImportedTextDirect = () => {
+    const chosen = importDraftEntries.filter(
+      item => item.selected && hasValue(item.value)
+    );
+    if (chosen.length === 0) {
+      setFeedbackBanner({
+        type: 'warning',
+        message: 'ไม่พบรายการผล Lab ที่เลือกสำหรับบันทึก',
       });
       return;
     }
@@ -685,11 +774,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
         setShowExtraLabs(true);
       }
 
-      setIsTextImportOpen(false);
-      setRawLabText('');
-      setFirstLineOverrideDate('');
-      setImportDraftEntries([]);
-      setShowIgnoredLines(false);
+      resetTextImportPanel();
       setConflictAlert(null);
 
       const dateSummary = updatedDates
@@ -712,16 +797,11 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
             ? `บันทึกผล Lab แยกตามวันที่เรียบร้อย ${savedFieldCount} รายการ (${updatedDates.length} วัน: ${dateSummary})${suffix}`
             : `ไม่มีรายการใหม่ที่ต้องบันทึก${suffix}`,
       });
-
-      requestAnimationFrame(() => {
-        if (tableScrollRef.current) {
-          tableScrollRef.current.scrollLeft = 0;
-        }
-      });
+      scrollTableToStart();
       return;
     }
 
-    // Mode 1 (manual) & Mode 2 (first_line) -> populate leftmost "+ เพิ่ม Lab ใหม่" column
+    // Mode 1 (manual) & Mode 2 (first_line) -> save directly onto the selected single date
     const chosenDate =
       importDateMode === 'first_line' ? resolvedFirstLineDate : newDraft.date;
 
@@ -733,39 +813,106 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
       return;
     }
 
-    setNewDraft(prev => {
-      const next: ColumnData = { ...prev, date: chosenDate };
-      for (const item of chosen) {
-        (next as Record<string, any>)[item.targetKey] = item.value.trim();
-        if (extraKeys.has(item.targetKey)) {
-          importedHasExtra = true;
-        }
+    const incomingMap = new Map<LabTextFieldKey, string>();
+    for (const item of chosen) {
+      incomingMap.set(item.targetKey, item.value.trim());
+      if (extraKeys.has(item.targetKey)) {
+        importedHasExtra = true;
       }
-      return next;
-    });
+    }
 
     if (importedHasExtra) {
       setShowExtraLabs(true);
     }
 
-    setIsTextImportOpen(false);
-    setRawLabText('');
-    setFirstLineOverrideDate('');
-    setImportDraftEntries([]);
-    setShowIgnoredLines(false);
-    setConflictAlert(null);
-    setFeedbackBanner({
-      type: 'success',
-      message: `นำเข้าผล Lab ${chosen.length} รายการลงช่องเพิ่ม Lab ใหม่แล้ว (วันที่ ${formatThaiDateBE(
-        chosenDate
-      )}) กรุณาตรวจสอบวันที่และกดปุ่ม "บันทึก"`,
-    });
+    const existingCol = columns.find(c => c.date === chosenDate);
 
-    requestAnimationFrame(() => {
-      if (tableScrollRef.current) {
-        tableScrollRef.current.scrollLeft = 0;
+    if (!existingCol) {
+      const nextCol: ColumnData = createEmptyColumn(chosenDate);
+      incomingMap.forEach((val, key) => {
+        (nextCol as Record<string, any>)[key] = val;
+      });
+      const updated = buildUpdatedPatient(chosenDate, null, nextCol);
+      onUpdatePatient(updated);
+      resetTextImportPanel();
+      setConflictAlert(null);
+      setFeedbackBanner({
+        type: 'success',
+        message: `บันทึกผล Lab วันที่ ${formatThaiDateBE(chosenDate)} เรียบร้อยแล้ว (${incomingMap.size} รายการ)`,
+      });
+      scrollTableToStart();
+      return;
+    }
+
+    const fieldsToAdd: { key: FieldKey; label: string; value: string }[] = [];
+    const identicalLabels: string[] = [];
+    const conflicts: ConflictItem[] = [];
+
+    incomingMap.forEach((incomingTrimmed, key) => {
+      const rowDef = ROWS.find(r => r.key === key);
+      const label = rowDef?.label || key;
+      const rawExisting = existingCol[key];
+
+      if (!hasValue(rawExisting)) {
+        fieldsToAdd.push({ key, label, value: incomingTrimmed });
+      } else {
+        const existingTrimmed = String(rawExisting).trim();
+        if (valuesMatch(incomingTrimmed, existingTrimmed, rowDef?.inputType || 'text')) {
+          identicalLabels.push(label);
+        } else {
+          conflicts.push({
+            key,
+            label,
+            existingVal: existingTrimmed,
+            incomingVal: incomingTrimmed,
+          });
+        }
       }
     });
+
+    if (conflicts.length > 0) {
+      const prefilledEdit: ColumnData = { ...existingCol };
+      for (const item of fieldsToAdd) {
+        (prefilledEdit as Record<string, any>)[item.key] = item.value;
+      }
+      resetTextImportPanel();
+      setEditingOriginalDate(existingCol.date);
+      setEditDraft(prefilledEdit);
+      setConflictAlert({ date: existingCol.date, items: conflicts });
+      setFeedbackBanner(null);
+      return;
+    }
+
+    if (fieldsToAdd.length > 0) {
+      const merged: ColumnData = { ...existingCol };
+      for (const item of fieldsToAdd) {
+        (merged as Record<string, any>)[item.key] = item.value;
+      }
+      const updated = buildUpdatedPatient(existingCol.date, existingCol.date, merged);
+      onUpdatePatient(updated);
+      resetTextImportPanel();
+      setConflictAlert(null);
+
+      const addedNames = fieldsToAdd.map(f => f.label).join(', ');
+      const skippedNote =
+        identicalLabels.length > 0
+          ? ` (ข้ามข้อมูลเดิมที่ตรงกัน: ${identicalLabels.join(', ')})`
+          : '';
+      setFeedbackBanner({
+        type: 'success',
+        message: `บันทึกผล Lab วันที่ ${formatThaiDateBE(existingCol.date)} เรียบร้อย: ${addedNames}${skippedNote}`,
+      });
+      scrollTableToStart();
+      return;
+    }
+
+    resetTextImportPanel();
+    setConflictAlert(null);
+    setFeedbackBanner({
+      type: 'info',
+      message: `ผล Lab วันที่ ${formatThaiDateBE(existingCol.date)} มีข้อมูลเดิมอยู่แล้วและค่าตรงกันทั้งหมด (${identicalLabels.join(', ')}) จึงข้ามการบันทึกซ้ำ`,
+    });
+    scrollTableToStart();
   };
 
   // Auto-scroll and focus on the conflicting existing lab cell when duplicate conflict occurs
@@ -2342,7 +2489,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                       </>
                     )}
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -2354,7 +2501,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                         );
                       }}
                       disabled={importDraftEntries.length === 0}
-                      className="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 disabled:opacity-50"
+                      className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 disabled:opacity-50 transition-colors"
                     >
                       {importDraftEntries.length > 0 && importDraftEntries.every(p => p.selected)
                         ? 'ยกเลิกเลือกทั้งหมด'
@@ -2362,13 +2509,19 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                     </button>
                     <button
                       type="button"
-                      onClick={handleApplyImportedText}
+                      onClick={handleFillNewLabFromImport}
+                      disabled={selectedEntries.length === 0}
+                      className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-white border border-emerald-400 rounded-lg hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                      เพิ่ม lab ใหม่
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveImportedTextDirect}
                       disabled={selectedEntries.length === 0}
                       className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                     >
-                      {importDateMode === 'per_lab'
-                        ? `บันทึกผล Lab ตามวันที่ (${distinctPerLabDates.length} วัน)`
-                        : 'นำค่าลงช่องเพิ่ม Lab ใหม่'}
+                      บันทึก lab
                     </button>
                   </div>
                 </div>

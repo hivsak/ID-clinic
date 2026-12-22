@@ -308,7 +308,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [isTextImportOpen, setIsTextImportOpen] = useState<boolean>(false);
   const [rawLabText, setRawLabText] = useState<string>('');
-  const [importDateMode, setImportDateMode] = useState<'manual' | 'first_line' | 'per_lab'>('first_line');
+  const [importDateMode, setImportDateMode] = useState<'first_line' | 'per_lab'>('first_line');
   const [firstLineOverrideDate, setFirstLineOverrideDate] = useState<string>('');
   const [importDraftEntries, setImportDraftEntries] = useState<
     Array<
@@ -503,10 +503,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     if (importDateMode === 'per_lab') {
       return entry.targetDate || entry.detectedDate || newDraft.date;
     }
-    if (importDateMode === 'first_line') {
-      return resolvedFirstLineDate;
-    }
-    return newDraft.date;
+    return resolvedFirstLineDate;
   };
 
   const getEntryExistingStatus = (entry: {
@@ -585,7 +582,6 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
   };
 
   const resetTextImportPanel = () => {
-    setIsTextImportOpen(false);
     setRawLabText('');
     setFirstLineOverrideDate('');
     setImportDraftEntries([]);
@@ -635,8 +631,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
         }
       }
     } else {
-      chosenDate =
-        importDateMode === 'first_line' ? resolvedFirstLineDate : newDraft.date;
+      chosenDate = resolvedFirstLineDate;
     }
 
     if (!chosenDate || !/^\d{4}-\d{2}-\d{2}$/.test(chosenDate)) {
@@ -801,9 +796,8 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
       return;
     }
 
-    // Mode 1 (manual) & Mode 2 (first_line) -> save directly onto the selected single date
-    const chosenDate =
-      importDateMode === 'first_line' ? resolvedFirstLineDate : newDraft.date;
+    // Mode first_line (or edited override date) -> save directly onto the selected single date
+    const chosenDate = resolvedFirstLineDate;
 
     if (!chosenDate || !/^\d{4}-\d{2}-\d{2}$/.test(chosenDate)) {
       setFeedbackBanner({
@@ -2134,54 +2128,37 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   นำเข้าผล Lab จากข้อความ (Text)
                 </h3>
                 <p className="text-[11px] text-slate-600 mt-0.5">
-                  วางข้อความผลตรวจจากระบบโรงพยาบาล ระบบจะคัดกรองเฉพาะค่า Lab ที่เก็บในตารางและเลือกวิธีนำเข้าวันที่ได้ 3 แบบ
+                  วางข้อความผลตรวจจากระบบโรงพยาบาล ระบบจะคัดกรองเฉพาะค่า Lab ที่เก็บในตารางและเลือกวิธีนำเข้าวันที่ได้ 2 แบบ
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsTextImportOpen(false)}
-                className="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
-              >
-                ปิด
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleSaveImportedTextDirect}
+                  disabled={selectedEntries.length === 0}
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  บันทึก lab
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsTextImportOpen(false)}
+                  className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                >
+                  ปิด
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Left Column: 3 Date Modes + Paste Text */}
+              {/* Left Column: 2 Date Modes + Paste Text */}
               <div className="lg:col-span-5 space-y-3">
                 <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-2">
                   <div className="text-xs font-semibold text-slate-800">
                     วิธีการนำเข้าวันที่ผล Lab
                   </div>
 
-                  {/* Radio 1: Manual */}
-                  <div className="space-y-1.5">
-                    <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
-                      <input
-                        type="radio"
-                        name="labImportDateMode"
-                        value="manual"
-                        checked={importDateMode === 'manual'}
-                        onChange={() => setImportDateMode('manual')}
-                        className="mt-0.5 h-3.5 w-3.5 border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 shrink-0 cursor-pointer"
-                      />
-                      <span className={importDateMode === 'manual' ? 'font-semibold text-emerald-900' : ''}>
-                        กำหนดวันเอง
-                      </span>
-                    </label>
-                    {importDateMode === 'manual' && (
-                      <div className="pl-5 max-w-[200px]">
-                        <DateInput
-                          value={newDraft.date}
-                          onChange={e =>
-                            setNewDraft(prev => ({ ...prev, date: e.target.value }))
-                          }
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Radio 2: First line date */}
+                  {/* Radio 1: First line date (editable to override manually) */}
                   <div className="space-y-1.5">
                     <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
                       <input
@@ -2204,22 +2181,38 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                             onChange={e => setFirstLineOverrideDate(e.target.value)}
                           />
                         </div>
-                        {parsedLabResult.firstDetectedDate ? (
+                        {firstLineOverrideDate && firstLineOverrideDate !== parsedLabResult.firstDetectedDate ? (
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-emerald-700">
+                            <span>
+                              ใช้วันที่ที่กำหนดเอง:{' '}
+                              <strong className="tabular-nums">{formatThaiDateBE(firstLineOverrideDate)}</strong>
+                            </span>
+                            {parsedLabResult.firstDetectedDate && (
+                              <button
+                                type="button"
+                                onClick={() => setFirstLineOverrideDate('')}
+                                className="text-[11px] underline text-slate-500 hover:text-emerald-700"
+                              >
+                                ใช้วันที่บรรทัดแรก ({formatThaiDateBE(parsedLabResult.firstDetectedDate)})
+                              </button>
+                            )}
+                          </div>
+                        ) : parsedLabResult.firstDetectedDate ? (
                           <p className="text-[11px] text-emerald-700">
-                            พบวันที่บรรทัดแรก: <strong className="tabular-nums">{formatThaiDateBE(parsedLabResult.firstDetectedDate)}</strong>
+                            พบวันที่บรรทัดแรก: <strong className="tabular-nums">{formatThaiDateBE(parsedLabResult.firstDetectedDate)}</strong> (แก้ไขวันที่ด้านบนเพื่อกำหนดวันเองได้)
                           </p>
                         ) : (
                           <p className="text-[11px] text-amber-700">
                             {rawLabText.trim()
-                              ? 'ไม่พบวันที่ในข้อความ (ใช้วันที่สำรองด้านบนหรือเลือกเองได้)'
-                              : 'วางข้อความเพื่อให้ระบบดึงวันที่แรกที่พบโดยอัตโนมัติ'}
+                              ? 'ไม่พบวันที่ในข้อความ (แก้ไขวันที่ด้านบนเพื่อกำหนดวันเองได้)'
+                              : 'วางข้อความเพื่อให้ระบบดึงวันที่แรกที่พบ หรือเลือกวันที่เองด้านบน'}
                           </p>
                         )}
                       </div>
                     )}
                   </div>
 
-                  {/* Radio 3: Per-lab date */}
+                  {/* Radio 2: Per-lab date */}
                   <div className="space-y-1.5">
                     <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
                       <input
@@ -2480,11 +2473,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                       <>
                         วันที่จะใช้:{' '}
                         <strong className="text-slate-700 tabular-nums">
-                          {formatThaiDateBE(
-                            importDateMode === 'first_line'
-                              ? resolvedFirstLineDate
-                              : newDraft.date
-                          )}
+                          {formatThaiDateBE(resolvedFirstLineDate)}
                         </strong>
                       </>
                     )}

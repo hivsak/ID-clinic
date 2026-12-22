@@ -4,6 +4,7 @@ import { Patient, PepRecord } from '../../types';
 import { PlusIcon, TrashIcon, EditIcon } from '../icons';
 import { formatThaiDateBE, inputClass, labelClass, toLocalISOString } from '../utils';
 import { DateInput } from '../DateInput';
+import { SwapLabel } from '../SwapLabel';
 
 interface PepTabProps {
     patient: Patient;
@@ -68,7 +69,7 @@ const OpepPortalNotice: React.FC<{ compact?: boolean }> = ({ compact = false }) 
                         onClick={handleCopy}
                         className="text-xs font-semibold text-blue-700 hover:text-blue-900 shrink-0"
                     >
-                        {copied ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'}
+                        <SwapLabel text={copied ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'} />
                     </button>
                 </div>
             </div>

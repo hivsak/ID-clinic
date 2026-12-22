@@ -12,6 +12,7 @@ import {
 import { ThaiAddressSelector } from './ThaiAddressSelector';
 import { SquareGridLoader } from './SquareGridLoader';
 import { DateInput } from './DateInput';
+import { SwapLabel } from './SwapLabel';
 import { formatThaiCitizenId, inputClass, labelClass } from './utils';
 import {
   extractThaiIdWithOfflineOcr,
@@ -632,7 +633,9 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                   className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 shadow-sm disabled:opacity-60 shrink-0"
                 >
                   <SmartCardIcon className="w-4 h-4" />
-                  {isReadingCard ? 'กำลังอ่านบัตร...' : 'อ่านข้อมูลจากบัตรที่เสียบอยู่'}
+                  <SwapLabel
+                    text={isReadingCard ? 'กำลังอ่านบัตร...' : 'อ่านข้อมูลจากบัตรที่เสียบอยู่'}
+                  />
                 </button>
               </div>
 
@@ -884,7 +887,13 @@ export const ThaiIdImportModal: React.FC<ThaiIdImportModalProps> = ({
                             onClick={() => setShowRawOcr((prev) => !prev)}
                             className="text-[11px] font-semibold text-slate-600 hover:text-emerald-700"
                           >
-                            {showRawOcr ? 'ซ่อนข้อความดิบที่เครื่องอ่านได้' : 'ดูข้อความดิบที่เครื่องอ่านได้ (RAW OCR)'}
+                            <SwapLabel
+                              text={
+                                showRawOcr
+                                  ? 'ซ่อนข้อความดิบที่เครื่องอ่านได้'
+                                  : 'ดูข้อความดิบที่เครื่องอ่านได้ (RAW OCR)'
+                              }
+                            />
                           </button>
                           {showRawOcr && (
                             <pre className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap break-words text-[11px] text-slate-700 bg-white p-2 rounded border border-slate-200 font-sans">

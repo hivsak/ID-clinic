@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Patient } from '../../types';
 import { inputClass } from '../utils';
+import { SwapLabel } from '../SwapLabel';
 
 interface UnderlyingDiseasesTabProps {
     patient: Patient;
@@ -136,7 +137,7 @@ export const UnderlyingDiseasesTab: React.FC<UnderlyingDiseasesTabProps> = ({ pa
                         disabled={!isChanged}
                         className={`px-6 py-2 text-sm font-medium text-white rounded-lg shadow-sm transition-all ${isChanged ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-gray-300 cursor-not-allowed'}`}
                     >
-                        {isChanged ? 'บันทึกข้อมูล' : 'บันทึกแล้ว'}
+                        <SwapLabel text={isChanged ? 'บันทึกข้อมูล' : 'บันทึกแล้ว'} />
                     </button>
                 </div>
             </div>

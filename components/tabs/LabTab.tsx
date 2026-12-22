@@ -19,6 +19,8 @@ import {
   toLocalISOString,
 } from '../utils';
 import { DateInput } from '../DateInput';
+import { GooeyRadioGroup } from '../GooeyRadioGroup';
+import { SwapLabel } from '../SwapLabel';
 import {
   LabTextFieldKey,
   ParsedLabEntry,
@@ -2084,14 +2086,14 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                   : 'text-emerald-700 bg-white border-emerald-300 hover:bg-emerald-50'
               }`}
             >
-              <span>{isTextImportOpen ? 'ปิดช่องนำเข้า Text' : 'นำเข้าจาก Text'}</span>
+              <SwapLabel text={isTextImportOpen ? 'ปิดช่องนำเข้า Text' : 'นำเข้าจาก Text'} />
             </button>
             <button
               type="button"
               onClick={() => setShowExtraLabs(prev => !prev)}
               className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
             >
-              {showExtraLabs ? 'ซ่อน Lab เพิ่มเติม' : 'แสดง Lab เพิ่มเติม'}
+              <SwapLabel text={showExtraLabs ? 'ซ่อน Lab เพิ่มเติม' : 'แสดง Lab เพิ่มเติม'} />
             </button>
             <button
               type="button"
@@ -2100,7 +2102,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 disabled:opacity-60 disabled:cursor-wait transition-colors"
             >
               <DownloadIcon className="w-3.5 h-3.5" />
-              <span>{isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'}</span>
+              <SwapLabel text={isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'} />
             </button>
             <button
               type="button"
@@ -2153,93 +2155,82 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Left Column: 2 Date Modes + Paste Text */}
               <div className="lg:col-span-5 space-y-3">
-                <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-2">
-                  <div className="text-xs font-semibold text-slate-800">
-                    วิธีการนำเข้าวันที่ผล Lab
-                  </div>
-
-                  {/* Radio 1: First line date (editable to override manually) */}
-                  <div className="space-y-1.5">
-                    <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
-                      <input
-                        type="radio"
-                        name="labImportDateMode"
-                        value="first_line"
-                        checked={importDateMode === 'first_line'}
-                        onChange={() => setImportDateMode('first_line')}
-                        className="mt-0.5 h-3.5 w-3.5 border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 shrink-0 cursor-pointer"
-                      />
-                      <span className={importDateMode === 'first_line' ? 'font-semibold text-emerald-900' : ''}>
-                        ดึงวันจากข้อมูลบรรทัดแรก
-                      </span>
-                    </label>
-                    {importDateMode === 'first_line' && (
-                      <div className="pl-5 space-y-1">
-                        <div className="max-w-[200px]">
-                          <DateInput
-                            value={resolvedFirstLineDate}
-                            onChange={e => setFirstLineOverrideDate(e.target.value)}
-                          />
-                        </div>
-                        {firstLineOverrideDate && firstLineOverrideDate !== parsedLabResult.firstDetectedDate ? (
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-emerald-700">
-                            <span>
-                              ใช้วันที่ที่กำหนดเอง:{' '}
-                              <strong className="tabular-nums">{formatThaiDateBE(firstLineOverrideDate)}</strong>
-                            </span>
-                            {parsedLabResult.firstDetectedDate && (
-                              <button
-                                type="button"
-                                onClick={() => setFirstLineOverrideDate('')}
-                                className="text-[11px] underline text-slate-500 hover:text-emerald-700"
-                              >
-                                ใช้วันที่บรรทัดแรก ({formatThaiDateBE(parsedLabResult.firstDetectedDate)})
-                              </button>
-                            )}
-                          </div>
-                        ) : parsedLabResult.firstDetectedDate ? (
-                          <p className="text-[11px] text-emerald-700">
-                            พบวันที่บรรทัดแรก: <strong className="tabular-nums">{formatThaiDateBE(parsedLabResult.firstDetectedDate)}</strong> (แก้ไขวันที่ด้านบนเพื่อกำหนดวันเองได้)
-                          </p>
-                        ) : (
-                          <p className="text-[11px] text-amber-700">
-                            {rawLabText.trim()
-                              ? 'ไม่พบวันที่ในข้อความ (แก้ไขวันที่ด้านบนเพื่อกำหนดวันเองได้)'
-                              : 'วางข้อความเพื่อให้ระบบดึงวันที่แรกที่พบ หรือเลือกวันที่เองด้านบน'}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Radio 2: Per-lab date */}
-                  <div className="space-y-1.5">
-                    <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
-                      <input
-                        type="radio"
-                        name="labImportDateMode"
-                        value="per_lab"
-                        checked={importDateMode === 'per_lab'}
-                        onChange={() => setImportDateMode('per_lab')}
-                        className="mt-0.5 h-3.5 w-3.5 border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 shrink-0 cursor-pointer"
-                      />
-                      <span className={importDateMode === 'per_lab' ? 'font-semibold text-emerald-900' : ''}>
-                        ดึงวันจาก Lab แต่ละตัว
-                      </span>
-                    </label>
-                    {importDateMode === 'per_lab' && (
-                      <div className="pl-5">
-                        <div className="max-w-[200px]">
-                          <DateInput
-                            value={newDraft.date}
-                            onChange={e =>
-                              setNewDraft(prev => ({ ...prev, date: e.target.value }))
-                            }
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                <div className="bg-white p-3 rounded-xl border border-slate-200">
+                  <GooeyRadioGroup
+                    name="labImportDateMode"
+                    legend="วิธีการนำเข้าวันที่ผล Lab"
+                    value={importDateMode}
+                    onValueChange={val => setImportDateMode(val as 'first_line' | 'per_lab')}
+                    options={[
+                      {
+                        value: 'first_line',
+                        label: 'ดึงวันจากข้อมูลบรรทัดแรก',
+                        content:
+                          importDateMode === 'first_line' ? (
+                            <div className="pl-5 space-y-1">
+                              <div className="max-w-[200px]">
+                                <DateInput
+                                  value={resolvedFirstLineDate}
+                                  onChange={e => setFirstLineOverrideDate(e.target.value)}
+                                />
+                              </div>
+                              {firstLineOverrideDate &&
+                              firstLineOverrideDate !== parsedLabResult.firstDetectedDate ? (
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-emerald-700">
+                                  <span>
+                                    ใช้วันที่ที่กำหนดเอง:{' '}
+                                    <strong className="tabular-nums">
+                                      {formatThaiDateBE(firstLineOverrideDate)}
+                                    </strong>
+                                  </span>
+                                  {parsedLabResult.firstDetectedDate && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setFirstLineOverrideDate('')}
+                                      className="text-[11px] underline text-slate-500 hover:text-emerald-700"
+                                    >
+                                      ใช้วันที่บรรทัดแรก (
+                                      {formatThaiDateBE(parsedLabResult.firstDetectedDate)})
+                                    </button>
+                                  )}
+                                </div>
+                              ) : parsedLabResult.firstDetectedDate ? (
+                                <p className="text-[11px] text-emerald-700">
+                                  พบวันที่บรรทัดแรก:{' '}
+                                  <strong className="tabular-nums">
+                                    {formatThaiDateBE(parsedLabResult.firstDetectedDate)}
+                                  </strong>{' '}
+                                  (แก้ไขวันที่ด้านบนเพื่อกำหนดวันเองได้)
+                                </p>
+                              ) : (
+                                <p className="text-[11px] text-amber-700">
+                                  {rawLabText.trim()
+                                    ? 'ไม่พบวันที่ในข้อความ (แก้ไขวันที่ด้านบนเพื่อกำหนดวันเองได้)'
+                                    : 'วางข้อความเพื่อให้ระบบดึงวันที่แรกที่พบ หรือเลือกวันที่เองด้านบน'}
+                                </p>
+                              )}
+                            </div>
+                          ) : null,
+                      },
+                      {
+                        value: 'per_lab',
+                        label: 'ดึงวันจาก Lab แต่ละตัว',
+                        content:
+                          importDateMode === 'per_lab' ? (
+                            <div className="pl-5">
+                              <div className="max-w-[200px]">
+                                <DateInput
+                                  value={newDraft.date}
+                                  onChange={e =>
+                                    setNewDraft(prev => ({ ...prev, date: e.target.value }))
+                                  }
+                                />
+                              </div>
+                            </div>
+                          ) : null,
+                      },
+                    ]}
+                  />
                 </div>
 
                 <div>
@@ -2287,9 +2278,13 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                       onClick={() => setShowIgnoredLines(prev => !prev)}
                       className="text-[11px] font-medium text-slate-500 hover:text-slate-800 underline"
                     >
-                      {showIgnoredLines
-                        ? 'ซ่อนบรรทัดที่ข้าม'
-                        : `ดูบรรทัดที่ข้าม (${parsedLabResult.ignoredLines.length})`}
+                      <SwapLabel
+                        text={
+                          showIgnoredLines
+                            ? 'ซ่อนบรรทัดที่ข้าม'
+                            : `ดูบรรทัดที่ข้าม (${parsedLabResult.ignoredLines.length})`
+                        }
+                      />
                     </button>
                   )}
                 </div>
@@ -2380,7 +2375,13 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                                           }
                                           className="underline font-semibold hover:text-rose-900 ml-0.5"
                                         >
-                                          {item.overwriteConflict ? 'เปลี่ยนเป็นเก็บเดิม' : 'ใช้ค่าใหม่ทับเดิม'}
+                                          <SwapLabel
+                                            text={
+                                              item.overwriteConflict
+                                                ? 'เปลี่ยนเป็นเก็บเดิม'
+                                                : 'ใช้ค่าใหม่ทับเดิม'
+                                            }
+                                          />
                                         </button>
                                       </span>
                                     )}
@@ -2492,9 +2493,13 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
                       disabled={importDraftEntries.length === 0}
                       className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 disabled:opacity-50 transition-colors"
                     >
-                      {importDraftEntries.length > 0 && importDraftEntries.every(p => p.selected)
-                        ? 'ยกเลิกเลือกทั้งหมด'
-                        : 'เลือกทั้งหมด'}
+                      <SwapLabel
+                        text={
+                          importDraftEntries.length > 0 && importDraftEntries.every(p => p.selected)
+                            ? 'ยกเลิกเลือกทั้งหมด'
+                            : 'เลือกทั้งหมด'
+                        }
+                      />
                     </button>
                     <button
                       type="button"

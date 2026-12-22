@@ -19,6 +19,7 @@ import {
     formatThaiPhoneNumber,
 } from '../utils';
 import { DateInput } from '../DateInput';
+import { SwapLabel } from '../SwapLabel';
 import {
     ARV_DRUGS,
     ARV_SHORTCUTS,
@@ -1567,7 +1568,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 disabled:opacity-60 disabled:cursor-wait transition-colors"
                             >
                                 <DownloadIcon className="w-3.5 h-3.5" />
-                                <span>{isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'}</span>
+                                <SwapLabel text={isExportingPdf ? 'กำลังสร้าง PDF...' : 'บันทึก PDF'} />
                             </button>
                             <button
                                 type="button"

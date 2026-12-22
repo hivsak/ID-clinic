@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import { getPatients } from '../services/patientService';
 import { DownloadIcon, SettingsIcon } from './icons';
 import { SquareGridLoader } from './SquareGridLoader';
+import { SwapLabel } from './SwapLabel';
 import {
     LOADING_ANIMATION_OPTIONS,
     LoadingAnimationOption,
@@ -944,14 +945,10 @@ export const Settings: React.FC = () => {
                                 onClick={() => void handleConfirmUiTheme()}
                                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition-colors disabled:opacity-70"
                             >
-                                {isConfirmingUiSave ? (
-                                    <>
-                                        <SquareGridLoader size="xs" className="text-white" />
-                                        <span>กำลังบันทึก...</span>
-                                    </>
-                                ) : (
-                                    'ยืนยัน'
+                                {isConfirmingUiSave && (
+                                    <SquareGridLoader size="xs" className="text-white" />
                                 )}
+                                <SwapLabel text={isConfirmingUiSave ? 'กำลังบันทึก...' : 'ยืนยัน'} />
                             </button>
                         </div>
                     </div>

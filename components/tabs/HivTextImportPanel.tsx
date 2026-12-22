@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { MedicalEvent, MedicalEventType } from '../../types';
 import { DateInput } from '../DateInput';
+import { SwapLabel } from '../SwapLabel';
 import { inputClass, textareaClass } from '../utils';
 import {
   ARV_DRUGS,
@@ -312,7 +313,9 @@ export const HivTextImportPanel: React.FC<HivTextImportPanelProps> = ({
               }}
               className="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors"
             >
-              {draftEvents.every((e) => e.selected) ? 'ยกเลิกเลือกทั้งหมด' : 'เลือกทั้งหมด'}
+              <SwapLabel
+                text={draftEvents.every((e) => e.selected) ? 'ยกเลิกเลือกทั้งหมด' : 'เลือกทั้งหมด'}
+              />
             </button>
           </div>
 
@@ -570,7 +573,9 @@ export const HivTextImportPanel: React.FC<HivTextImportPanelProps> = ({
                             }
                             className="text-[11px] font-semibold text-emerald-700 hover:underline px-1"
                           >
-                            {expandedOiId === ev.tempId ? 'ซ่อนตัวเลือกเชื้อ' : '+ แก้ไขรายการเชื้อ'}
+                            <SwapLabel
+                              text={expandedOiId === ev.tempId ? 'ซ่อนตัวเลือกเชื้อ' : '+ แก้ไขรายการเชื้อ'}
+                            />
                           </button>
                         </div>
                         {expandedOiId === ev.tempId && (

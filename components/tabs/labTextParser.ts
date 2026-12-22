@@ -270,7 +270,7 @@ const normalizeNumberString = (raw: string): string => {
 };
 
 const extractFirstNumeric = (rest: string): string | null => {
-  const match = rest.match(/([<>]=?\s*)?(-?\d{1,3}(?:,\d{3})*(?:\.\d+)?|-?\d+(?:\.\d+)?)/);
+  const match = rest.match(/([<>]=?\s*)?(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)/);
   if (!match) return null;
   const comp = match[1] ? match[1].replace(/\s+/g, '') : '';
   return normalizeNumberString(`${comp}${match[2]}`);
@@ -291,14 +291,14 @@ const extractViralLoadValue = (rest: string): string | null => {
 
   // Comparator numeric value e.g. < 20, <13.2, > 10,000,000
   const compMatch = cleaned.match(
-    /([<>]=?)\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/
+    /([<>]=?)\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/
   );
   if (compMatch) {
     return normalizeNumberString(`${compMatch[1]}${compMatch[2]}`);
   }
 
-  // Plain numeric value e.g. "0.00", 12,500
-  const numMatch = cleaned.match(/(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/);
+  // Plain numeric value e.g. "0.00", 12,500, 1180000
+  const numMatch = cleaned.match(/(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/);
   if (numMatch) {
     return normalizeNumberString(numMatch[1]);
   }

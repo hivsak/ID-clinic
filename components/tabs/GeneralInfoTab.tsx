@@ -3,7 +3,9 @@ import React, { useState, useEffect } from 'react';
 import { Patient, PatientStatus } from '../../types';
 import {
     DisplayField,
+    KEY_POPULATION_PARTNER_HIV_POS,
     KEY_POPULATION_YOUTH,
+    PARTNER_HIV_POSITIVE_LABEL,
     calculateAgeBreakdown,
     calculateDobFromAge,
     calculatePatientStatus,
@@ -54,6 +56,9 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
                     next.dob,
                     next.medicalHistory
                 );
+                if (next.keyPopulation.includes(KEY_POPULATION_PARTNER_HIV_POS)) {
+                    next.partnerHivStatus = PARTNER_HIV_POSITIVE_LABEL;
+                }
                 return next;
             });
             setAge(calculateAgeBreakdown(patient.dob));
@@ -118,17 +123,22 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
     };
 
     const handleKeyPopulationToggle = (value: string, checked: boolean) => {
-        setFormData(prev => ({
-            ...prev,
-            keyPopulation: toggleKeyPopulationSelection(
+        setFormData(prev => {
+            const nextKeyPop = toggleKeyPopulationSelection(
                 prev.keyPopulation,
                 value,
                 checked,
                 prev.sex,
                 prev.dob,
                 prev.medicalHistory
-            ),
-        }));
+            );
+            const hasPartnerHivPos = nextKeyPop.includes(KEY_POPULATION_PARTNER_HIV_POS);
+            return {
+                ...prev,
+                keyPopulation: nextKeyPop,
+                ...(hasPartnerHivPos ? { partnerHivStatus: PARTNER_HIV_POSITIVE_LABEL } : {}),
+            };
+        });
     };
 
     const handleHospitalSelect = (field: 'referredFrom' | 'referOutLocation', value: string) => {
@@ -186,7 +196,15 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
             formData.dob,
             formData.medicalHistory
         );
-        onUpdate({ ...formData, cid: cleanCid, phone: cleanPhone, keyPopulation: normalizedKeyPopulation });
+        const hasPartnerHivPos = normalizedKeyPopulation.includes(KEY_POPULATION_PARTNER_HIV_POS);
+        onUpdate({
+            ...formData,
+            cid: cleanCid,
+            phone: cleanPhone,
+            keyPopulation: normalizedKeyPopulation,
+            partnerHivStatus: hasPartnerHivPos ? PARTNER_HIV_POSITIVE_LABEL : formData.partnerHivStatus,
+            partnerHn: hasPartnerHivPos ? (formData.partnerHn || '').trim() : '',
+        });
         setEditSection(null);
     };
     
@@ -449,143 +467,175 @@ export const GeneralInfoTab: React.FC<GeneralInfoTabProps> = ({ patient, onUpdat
             {/* 3. Medical & Behavioral Section */}
             <div className="bg-white p-6 rounded-lg shadow-sm">
                 <SectionHeader title="ข้อมูลทางการแพทย์และพฤติกรรม (Medical & Behavioral Information)" section="MED" />
-                {editSection === 'MED' ? (
-                    <form>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <div>
-                                <label htmlFor="partnerStatus" className={labelClass}>สถานะคู่นอน</label>
-                                <select name="partnerStatus" id="partnerStatus" value={formData.partnerStatus} onChange={handleChange} className={inputClass}>
-                                    <option value="">-- เลือก --</option>
-                                    <option>ไม่มี</option>
-                                    <option>มีคู่นอน</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label htmlFor="partnerHivStatus" className={labelClass}>ผลเลือดของคู่นอน</label>
-                                <select name="partnerHivStatus" id="partnerHivStatus" value={formData.partnerHivStatus} onChange={handleChange} className={inputClass}>
-                                    <option value="">-- เลือก --</option>
-                                    <option>ไม่ทราบ</option>
-                                    <option>บวก (Positive)</option>
-                                    <option>ลบ (Negative)</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label htmlFor="riskBehavior" className={labelClass}>พฤติกรรมเสี่ยง</label>
-                                <select name="riskBehavior" id="riskBehavior" value={formData.riskBehavior} onChange={handleChange} className={inputClass}>
-                                    <option value="">-- เลือก --</option>
-                                    <option value="MSM insertive">MSM insertive</option>
-                                    <option value="MSM receptive">MSM receptive</option>
-                                    <option value="MSM both">MSM both</option>
-                                    <option value="Bisexual">Bisexual</option>
-                                    <option value="Transgender">Transgender</option>
-                                    <option value="Sex worker">Sex worker</option>
-                                    <option value="IDU">IDU</option>
-                                    <option value="Heterosexual">Heterosexual</option>
-                                    <option value="Other">Other</option>
-                                </select>
-                            </div>
-                        </div>
+                {editSection === 'MED' ? (() => {
+                    const availableOptions = getKeyPopulationOptionsBySex(formData.sex);
+                    const selectedList = normalizeKeyPopulation(
+                        formData.keyPopulation,
+                        formData.sex,
+                        formData.dob,
+                        formData.medicalHistory
+                    );
+                    const hasPartnerHivPos = selectedList.includes(KEY_POPULATION_PARTNER_HIV_POS);
 
-                        {(() => {
-                            const availableOptions = getKeyPopulationOptionsBySex(formData.sex);
-                            const selectedList = normalizeKeyPopulation(
-                                formData.keyPopulation,
-                                formData.sex,
-                                formData.dob,
-                                formData.medicalHistory
-                            );
-
-                            return (
-                                <div className="mt-6 pt-5 border-t border-slate-200/80">
-                                    <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-                                        <label className={labelClass}>Key population</label>
-                                        <span className="text-xs text-slate-500">
-                                            เลือกได้มากกว่า 1 ข้อ (11. Youth คำนวณอัตโนมัติจากวันเกิดและวันที่วินิจฉัย HIV)
-                                        </span>
+                    return (
+                        <form>
+                            <div className={`grid grid-cols-1 gap-6 ${hasPartnerHivPos ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'}`}>
+                                <div>
+                                    <label htmlFor="partnerStatus" className={labelClass}>สถานะคู่นอน</label>
+                                    <select name="partnerStatus" id="partnerStatus" value={formData.partnerStatus} onChange={handleChange} className={inputClass}>
+                                        <option value="">-- เลือก --</option>
+                                        <option>ไม่มี</option>
+                                        <option>มีคู่นอน</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label htmlFor="partnerHivStatus" className={labelClass}>ผลเลือดของคู่นอน</label>
+                                    <select
+                                        name="partnerHivStatus"
+                                        id="partnerHivStatus"
+                                        value={hasPartnerHivPos ? PARTNER_HIV_POSITIVE_LABEL : formData.partnerHivStatus}
+                                        onChange={handleChange}
+                                        disabled={hasPartnerHivPos}
+                                        className={`${inputClass} ${hasPartnerHivPos ? 'bg-gray-100 text-gray-600 cursor-not-allowed' : ''}`}
+                                    >
+                                        <option value="">-- เลือก --</option>
+                                        <option>ไม่ทราบ</option>
+                                        <option>บวก (Positive)</option>
+                                        <option>ลบ (Negative)</option>
+                                    </select>
+                                    {hasPartnerHivPos && (
+                                        <p className="mt-1 text-xs text-emerald-700">ตั้งค่าอัตโนมัติจาก Key population</p>
+                                    )}
+                                </div>
+                                {hasPartnerHivPos && (
+                                    <div>
+                                        <label htmlFor="partnerHn" className={labelClass}>HN ของ Partner</label>
+                                        <input
+                                            type="text"
+                                            name="partnerHn"
+                                            id="partnerHn"
+                                            value={formData.partnerHn || ''}
+                                            onChange={handleChange}
+                                            placeholder="ระบุ HN ของคู่นอน"
+                                            className={inputClass}
+                                        />
                                     </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                                        {availableOptions.map((opt) => {
-                                            const isChecked = selectedList.includes(opt.value);
-                                            const isYouthOpt = opt.value === KEY_POPULATION_YOUTH;
-                                            const isDisabled = !isYouthOpt && isKeyPopulationOptionDisabled(selectedList, opt.value);
+                                )}
+                                <div>
+                                    <label htmlFor="riskBehavior" className={labelClass}>พฤติกรรมเสี่ยง</label>
+                                    <select name="riskBehavior" id="riskBehavior" value={formData.riskBehavior} onChange={handleChange} className={inputClass}>
+                                        <option value="">-- เลือก --</option>
+                                        <option value="MSM insertive">MSM insertive</option>
+                                        <option value="MSM receptive">MSM receptive</option>
+                                        <option value="MSM both">MSM both</option>
+                                        <option value="Bisexual">Bisexual</option>
+                                        <option value="Transgender">Transgender</option>
+                                        <option value="Sex worker">Sex worker</option>
+                                        <option value="IDU">IDU</option>
+                                        <option value="Heterosexual">Heterosexual</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+                            </div>
 
-                                            if (isYouthOpt) {
-                                                return (
-                                                    <label
-                                                        key={opt.value}
-                                                        onClick={(e) => e.preventDefault()}
-                                                        title="คำนวณอัตโนมัติจากวันเกิดและวันที่วินิจฉัย HIV"
-                                                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md border text-sm transition-colors cursor-default select-none ${
-                                                            isChecked
-                                                                ? 'bg-emerald-50 border-emerald-400 text-emerald-900 font-medium'
-                                                                : 'border-slate-200/90 text-slate-700 bg-white'
-                                                        }`}
-                                                    >
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={isChecked}
-                                                            readOnly
-                                                            tabIndex={-1}
-                                                            aria-disabled="true"
-                                                            onClick={(e) => e.preventDefault()}
-                                                            onChange={() => {}}
-                                                            className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-0 shrink-0 pointer-events-none"
-                                                        />
-                                                        <span className="leading-snug">{opt.label}</span>
-                                                    </label>
-                                                );
-                                            }
+                            <div className="mt-6 pt-5 border-t border-slate-200/80">
+                                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                                    <label className={labelClass}>Key population</label>
+                                    <span className="text-xs text-slate-500">
+                                        เลือกได้มากกว่า 1 ข้อ (11. Youth คำนวณอัตโนมัติจากวันเกิดและวันที่วินิจฉัย HIV)
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                    {availableOptions.map((opt) => {
+                                        const isChecked = selectedList.includes(opt.value);
+                                        const isYouthOpt = opt.value === KEY_POPULATION_YOUTH;
+                                        const isDisabled = !isYouthOpt && isKeyPopulationOptionDisabled(selectedList, opt.value);
 
+                                        if (isYouthOpt) {
                                             return (
                                                 <label
                                                     key={opt.value}
-                                                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md border text-sm transition-colors ${
-                                                        isDisabled
-                                                            ? 'opacity-45 cursor-not-allowed bg-slate-100/70 border-slate-200 text-slate-400'
-                                                            : isChecked
-                                                            ? 'cursor-pointer bg-emerald-50 border-emerald-400 text-emerald-900 font-medium'
-                                                            : 'cursor-pointer border-slate-200/90 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40'
+                                                    onClick={(e) => e.preventDefault()}
+                                                    title="คำนวณอัตโนมัติจากวันเกิดและวันที่วินิจฉัย HIV"
+                                                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md border text-sm transition-colors cursor-default select-none ${
+                                                        isChecked
+                                                            ? 'bg-emerald-50 border-emerald-400 text-emerald-900 font-medium'
+                                                            : 'border-slate-200/90 text-slate-700 bg-white'
                                                     }`}
                                                 >
                                                     <input
                                                         type="checkbox"
                                                         checked={isChecked}
-                                                        disabled={isDisabled}
-                                                        onChange={(e) => handleKeyPopulationToggle(opt.value, e.target.checked)}
-                                                        className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 shrink-0 disabled:cursor-not-allowed"
+                                                        readOnly
+                                                        tabIndex={-1}
+                                                        aria-disabled="true"
+                                                        onClick={(e) => e.preventDefault()}
+                                                        onChange={() => {}}
+                                                        className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-0 shrink-0 pointer-events-none"
                                                     />
                                                     <span className="leading-snug">{opt.label}</span>
                                                 </label>
                                             );
-                                        })}
-                                    </div>
-                                </div>
-                            );
-                        })()}
+                                        }
 
-                        <ActionButtons />
-                    </form>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <DisplayField label="สถานะคู่นอน" value={patient.partnerStatus} />
-                        <DisplayField label="ผลเลือดของคู่นอน" value={patient.partnerHivStatus} />
-                        <DisplayField label="พฤติกรรมเสี่ยง" value={patient.riskBehavior} />
-                        <div className="md:col-span-3">
+                                        return (
+                                            <label
+                                                key={opt.value}
+                                                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md border text-sm transition-colors ${
+                                                    isDisabled
+                                                        ? 'opacity-45 cursor-not-allowed bg-slate-100/70 border-slate-200 text-slate-400'
+                                                        : isChecked
+                                                        ? 'cursor-pointer bg-emerald-50 border-emerald-400 text-emerald-900 font-medium'
+                                                        : 'cursor-pointer border-slate-200/90 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40'
+                                                }`}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    disabled={isDisabled}
+                                                    onChange={(e) => handleKeyPopulationToggle(opt.value, e.target.checked)}
+                                                    className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 shrink-0 disabled:cursor-not-allowed"
+                                                />
+                                                <span className="leading-snug">{opt.label}</span>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <ActionButtons />
+                        </form>
+                    );
+                })() : (() => {
+                    const list = normalizeKeyPopulation(
+                        patient.keyPopulation,
+                        patient.sex,
+                        patient.dob,
+                        patient.medicalHistory
+                    );
+                    const hasPartnerHivPos = list.includes(KEY_POPULATION_PARTNER_HIV_POS);
+                    const showPartnerHn = hasPartnerHivPos || Boolean(patient.partnerHn);
+
+                    return (
+                        <div className={`grid grid-cols-1 gap-6 ${showPartnerHn ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'}`}>
+                            <DisplayField label="สถานะคู่นอน" value={patient.partnerStatus} />
                             <DisplayField
-                                label="Key population"
-                                value={(() => {
-                                    const list = normalizeKeyPopulation(
-                                        patient.keyPopulation,
-                                        patient.sex,
-                                        patient.dob,
-                                        patient.medicalHistory
-                                    );
-                                    return list.length > 0 ? list.join(', ') : '-';
-                                })()}
+                                label="ผลเลือดของคู่นอน"
+                                value={hasPartnerHivPos ? PARTNER_HIV_POSITIVE_LABEL : patient.partnerHivStatus}
                             />
+                            {showPartnerHn && (
+                                <DisplayField label="HN ของ Partner" value={patient.partnerHn || '-'} />
+                            )}
+                            <DisplayField label="พฤติกรรมเสี่ยง" value={patient.riskBehavior} />
+                            <div className={showPartnerHn ? 'md:col-span-2 lg:col-span-4' : 'md:col-span-3'}>
+                                <DisplayField
+                                    label="Key population"
+                                    value={list.length > 0 ? list.join(', ') : '-'}
+                                />
+                            </div>
                         </div>
-                    </div>
-                )}
+                    );
+                })()}
             </div>
 
             {/* 4. Contact & Eligibility Section */}

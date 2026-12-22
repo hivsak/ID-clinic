@@ -410,6 +410,7 @@ export const Settings: React.FC = () => {
                     Healthcare_Scheme: safeStr(p.healthcareScheme),
                     Partner_Status: safeStr(p.partnerStatus),
                     Partner_HIV_Status: safeStr(p.partnerHivStatus),
+                    Partner_HN: safeStr(p.partnerHn),
                     Registration_Date: safeStr(p.registrationDate),
                     Referral_Type: safeStr(p.referralType),
                     Referred_From: safeStr(p.referredFrom),

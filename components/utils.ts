@@ -288,6 +288,8 @@ export const determineHcvStatus = (patient: Patient): { text: string; color: str
 export const KEY_POPULATION_GENERAL = '7. General population';
 export const KEY_POPULATION_YOUTH = '11. Youth (12-24 ปี)';
 export const KEY_POPULATION_UNKNOWN = '99. Unknown';
+export const KEY_POPULATION_PARTNER_HIV_POS = '12. Partner of HIV positive';
+export const PARTNER_HIV_POSITIVE_LABEL = 'บวก (Positive)';
 
 export const KEY_POPULATION_OPTIONS: { code: string; value: string; label: string }[] = [
     { code: '1', value: '1. MSM', label: '1. MSM' },

@@ -2,7 +2,9 @@
 import React, { useState, useEffect } from 'react';
 import { Patient, PatientStatus } from '../types';
 import {
+    KEY_POPULATION_PARTNER_HIV_POS,
     KEY_POPULATION_YOUTH,
+    PARTNER_HIV_POSITIVE_LABEL,
     calculateAgeBreakdown,
     calculateDobFromAge,
     calculatePatientStatus,
@@ -43,6 +45,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
         occupation: '',
         partnerStatus: '', 
         partnerHivStatus: '', 
+        partnerHn: '',
         address: '',
         subdistrict: '',
         district: '',
@@ -112,10 +115,15 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
     };
 
     const handleKeyPopulationToggle = (value: string, checked: boolean) => {
-        setFormData(prev => ({
-            ...prev,
-            keyPopulation: toggleKeyPopulationSelection(prev.keyPopulation, value, checked, prev.sex, prev.dob),
-        }));
+        setFormData(prev => {
+            const nextKeyPop = toggleKeyPopulationSelection(prev.keyPopulation, value, checked, prev.sex, prev.dob);
+            const hasPartnerHivPos = nextKeyPop.includes(KEY_POPULATION_PARTNER_HIV_POS);
+            return {
+                ...prev,
+                keyPopulation: nextKeyPop,
+                ...(hasPartnerHivPos ? { partnerHivStatus: PARTNER_HIV_POSITIVE_LABEL } : {}),
+            };
+        });
     };
 
     const handleHospitalSelect = (field: 'referredFrom' | 'referOutLocation', value: string) => {
@@ -169,7 +177,15 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
         }
         const cleanPhone = (formData.phone || '').replace(/\D/g, '').slice(0, 10);
         const normalizedKeyPopulation = normalizeKeyPopulation(formData.keyPopulation, formData.sex, formData.dob);
-        onSave({ ...formData, cid: cleanCid, phone: cleanPhone, keyPopulation: normalizedKeyPopulation });
+        const hasPartnerHivPos = normalizedKeyPopulation.includes(KEY_POPULATION_PARTNER_HIV_POS);
+        onSave({
+            ...formData,
+            cid: cleanCid,
+            phone: cleanPhone,
+            keyPopulation: normalizedKeyPopulation,
+            partnerHivStatus: hasPartnerHivPos ? PARTNER_HIV_POSITIVE_LABEL : formData.partnerHivStatus,
+            partnerHn: hasPartnerHivPos ? (formData.partnerHn || '').trim() : '',
+        });
     };
 
     return (
@@ -300,47 +316,72 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
                     </div>
                 </div>
 
-                <div className="bg-white p-6 rounded-lg shadow-sm mb-6">
-                    <h3 className="text-lg font-semibold text-gray-800 mb-6">ข้อมูลทางการแพทย์และพฤติกรรม (Medical & Behavioral Information)</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <div>
-                            <label htmlFor="partnerStatus" className={labelClass}>สถานะคู่นอน</label>
-                            <select name="partnerStatus" id="partnerStatus" value={formData.partnerStatus} onChange={handleChange} className={inputClass}>
-                                <option value="">-- เลือก --</option>
-                                <option>ไม่มี</option>
-                                <option>มีคู่นอน</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label htmlFor="partnerHivStatus" className={labelClass}>ผลเลือดของคู่นอน</label>
-                            <select name="partnerHivStatus" id="partnerHivStatus" value={formData.partnerHivStatus} onChange={handleChange} className={inputClass}>
-                                <option value="">-- เลือก --</option>
-                                <option>ไม่ทราบ</option>
-                                <option>บวก (Positive)</option>
-                                <option>ลบ (Negative)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label htmlFor="riskBehavior" className={labelClass}>พฤติกรรมเสี่ยง</label>
-                            <select name="riskBehavior" id="riskBehavior" value={formData.riskBehavior} onChange={handleChange} className={inputClass}>
-                                <option value="">-- เลือก --</option>
-                                <option value="MSM insertive">MSM insertive</option>
-                                <option value="MSM receptive">MSM receptive</option>
-                                <option value="MSM both">MSM both</option>
-                                <option value="Bisexual">Bisexual</option>
-                                <option value="Transgender">Transgender</option>
-                                <option value="Sex worker">Sex worker</option>
-                                <option value="IDU">IDU</option>
-                                <option value="Heterosexual">Heterosexual</option>
-                                <option value="Other">Other</option>
-                            </select>
-                        </div>
-                    </div>
-                    {(() => {
-                        const availableOptions = getKeyPopulationOptionsBySex(formData.sex);
-                        const selectedList = normalizeKeyPopulation(formData.keyPopulation, formData.sex, formData.dob);
+                {(() => {
+                    const availableOptions = getKeyPopulationOptionsBySex(formData.sex);
+                    const selectedList = normalizeKeyPopulation(formData.keyPopulation, formData.sex, formData.dob);
+                    const hasPartnerHivPos = selectedList.includes(KEY_POPULATION_PARTNER_HIV_POS);
 
-                        return (
+                    return (
+                        <div className="bg-white p-6 rounded-lg shadow-sm mb-6">
+                            <h3 className="text-lg font-semibold text-gray-800 mb-6">ข้อมูลทางการแพทย์และพฤติกรรม (Medical & Behavioral Information)</h3>
+                            <div className={`grid grid-cols-1 gap-6 ${hasPartnerHivPos ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'}`}>
+                                <div>
+                                    <label htmlFor="partnerStatus" className={labelClass}>สถานะคู่นอน</label>
+                                    <select name="partnerStatus" id="partnerStatus" value={formData.partnerStatus} onChange={handleChange} className={inputClass}>
+                                        <option value="">-- เลือก --</option>
+                                        <option>ไม่มี</option>
+                                        <option>มีคู่นอน</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label htmlFor="partnerHivStatus" className={labelClass}>ผลเลือดของคู่นอน</label>
+                                    <select
+                                        name="partnerHivStatus"
+                                        id="partnerHivStatus"
+                                        value={hasPartnerHivPos ? PARTNER_HIV_POSITIVE_LABEL : formData.partnerHivStatus}
+                                        onChange={handleChange}
+                                        disabled={hasPartnerHivPos}
+                                        className={`${inputClass} ${hasPartnerHivPos ? 'bg-gray-100 text-gray-600 cursor-not-allowed' : ''}`}
+                                    >
+                                        <option value="">-- เลือก --</option>
+                                        <option>ไม่ทราบ</option>
+                                        <option>บวก (Positive)</option>
+                                        <option>ลบ (Negative)</option>
+                                    </select>
+                                    {hasPartnerHivPos && (
+                                        <p className="mt-1 text-xs text-emerald-700">ตั้งค่าอัตโนมัติจาก Key population</p>
+                                    )}
+                                </div>
+                                {hasPartnerHivPos && (
+                                    <div>
+                                        <label htmlFor="partnerHn" className={labelClass}>HN ของ Partner</label>
+                                        <input
+                                            type="text"
+                                            name="partnerHn"
+                                            id="partnerHn"
+                                            value={formData.partnerHn || ''}
+                                            onChange={handleChange}
+                                            placeholder="ระบุ HN ของคู่นอน"
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                )}
+                                <div>
+                                    <label htmlFor="riskBehavior" className={labelClass}>พฤติกรรมเสี่ยง</label>
+                                    <select name="riskBehavior" id="riskBehavior" value={formData.riskBehavior} onChange={handleChange} className={inputClass}>
+                                        <option value="">-- เลือก --</option>
+                                        <option value="MSM insertive">MSM insertive</option>
+                                        <option value="MSM receptive">MSM receptive</option>
+                                        <option value="MSM both">MSM both</option>
+                                        <option value="Bisexual">Bisexual</option>
+                                        <option value="Transgender">Transgender</option>
+                                        <option value="Sex worker">Sex worker</option>
+                                        <option value="IDU">IDU</option>
+                                        <option value="Heterosexual">Heterosexual</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+                            </div>
                             <div className="mt-6 pt-5 border-t border-slate-200/80">
                                 <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
                                     <label className={labelClass}>Key population</label>
@@ -405,9 +446,9 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSave, onCancel }) =>
                                     })}
                                 </div>
                             </div>
-                        );
-                    })()}
-                </div>
+                        </div>
+                    );
+                })()}
 
                 <div className="bg-white p-6 rounded-lg shadow-sm mb-6">
                     <h3 className="text-lg font-semibold text-gray-800 mb-6">ข้อมูลการติดต่อและสิทธิ์ (Contact & Eligibility)</h3>

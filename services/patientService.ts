@@ -8,7 +8,7 @@ let ensureKeyPopulationColPromise: Promise<void> | null = null;
 const ensurePatientsKeyPopulationColumn = async (): Promise<void> => {
     if (!ensureKeyPopulationColPromise) {
         ensureKeyPopulationColPromise = pool
-            .query(`ALTER TABLE public.patients ADD COLUMN IF NOT EXISTS key_population JSONB DEFAULT '[]'::jsonb;`)
+            .query(`ALTER TABLE public.patients ADD COLUMN IF NOT EXISTS key_population JSONB DEFAULT '[]'::jsonb, ADD COLUMN IF NOT EXISTS partner_hn TEXT;`)
             .then(() => undefined)
             .catch((err) => {
                 ensureKeyPopulationColPromise = null;
@@ -45,6 +45,7 @@ const mapRowToPatient = (row: any): Patient => ({
     occupation: row.occupation || '',
     partnerStatus: row.partner_status || '',
     partnerHivStatus: row.partner_hiv_status || '',
+    partnerHn: row.partner_hn || '',
     address: row.address || '',
     district: row.district || '',
     subdistrict: row.subdistrict || '',
@@ -360,13 +361,13 @@ export const createPatient = async (data: any): Promise<number> => {
                 status, registration_date, next_appointment_date, occupation, partner_status, partner_hiv_status,
                 address, district, subdistrict, province, phone, healthcare_scheme,
                 referral_type, referred_from, referral_date, refer_out_date, refer_out_location, death_date, cause_of_death,
-                underlying_diseases, cid, hiv_treatment_start_location, key_population
+                underlying_diseases, cid, hiv_treatment_start_location, key_population, partner_hn
             ) VALUES (
                 $1, $2, $3, $4, $5, $6, $7, $8,
                 $9, $10, $11, $12, $13, $14,
                 $15, $16, $17, $18, $19, $20,
                 $21, $22, $23, $24, $25, $26, $27,
-                $28, $29, $30, $31
+                $28, $29, $30, $31, $32
             ) RETURNING id
         `, [
             data.hn, data.napId, data.title, data.firstName, data.lastName, dateOrNull(data.dob), data.sex, data.riskBehavior,
@@ -376,7 +377,8 @@ export const createPatient = async (data: any): Promise<number> => {
             dateOrNull(data.referOutDate), data.referOutLocation, dateOrNull(data.deathDate), data.causeOfDeath,
             JSON.stringify(data.underlyingDiseases || []), data.cid || null,
             data.สถานที่เริ่มการรักษาครั้งแรก,
-            JSON.stringify(data.keyPopulation || [])
+            JSON.stringify(data.keyPopulation || []),
+            data.partnerHn ? String(data.partnerHn).trim() : null
         ]);
         return res.rows[0].id;
     } catch (error: any) {
@@ -413,8 +415,9 @@ export const updatePatient = async (patient: Patient): Promise<void> => {
                 underlying_diseases=$29, cid=$30,
                 hiv_treatment_start_location=$31,
                 key_population=$32,
+                partner_hn=$33,
                 updated_at=CURRENT_TIMESTAMP
-            WHERE id=$33
+            WHERE id=$34
         `, [
             patient.hn, patient.napId, patient.title, patient.firstName, patient.lastName, dateOrNull(patient.dob), patient.sex, patient.riskBehavior,
             patient.status, dateOrNull(patient.nextAppointmentDate), patient.occupation, patient.partnerStatus, patient.partnerHivStatus,
@@ -425,6 +428,7 @@ export const updatePatient = async (patient: Patient): Promise<void> => {
             JSON.stringify(patient.underlyingDiseases || []), patient.cid || null,
             patient.สถานที่เริ่มการรักษาครั้งแรก,
             JSON.stringify(patient.keyPopulation || []),
+            patient.partnerHn ? String(patient.partnerHn).trim() : null,
             patient.id
         ]);
 

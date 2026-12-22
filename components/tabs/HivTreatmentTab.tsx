@@ -19,22 +19,15 @@ import {
     formatThaiPhoneNumber,
 } from '../utils';
 import { DateInput } from '../DateInput';
+import {
+    ARV_DRUGS,
+    ARV_SHORTCUTS,
+    INFECTION_GROUPS as infections,
+    TB_TYPES,
+} from './hivTextParser';
+import { HivTextImportPanel } from './HivTextImportPanel';
 
 // --- ARV Constants & Helper Components ---
-
-const ARV_DRUGS = [
-    'TDF', 'TAF', 'AZT', 'ABC', '3TC', 'FTC', 'DTG', 
-    'DRV/r', 'DRV/c', 'RPV', 'EFV', 'NVP', 'D4T', 
-    'BIC', 'RAL', 'LPV/r', 'ATV/r'
-];
-
-const ARV_SHORTCUTS = [
-    { label: 'TLD', drugs: ['TDF', '3TC', 'DTG'] },
-    { label: 'Kocitaf', drugs: ['TAF', 'FTC', 'DTG'] },
-    { label: 'GPOvir-T', drugs: ['TDF', 'FTC', 'EFV'] },
-    { label: 'Zilavir', drugs: ['AZT', '3TC'] },
-    { label: 'Teno-EM', drugs: ['TDF', 'FTC'] },
-];
 
 interface ArvRegimenSelectorProps {
     value: string;
@@ -314,34 +307,6 @@ const eventTypes = [
     { type: MedicalEventType.OPPORTUNISTIC_INFECTION, label: 'การติดเชื้อ', color: 'bg-red-500', icon: <InfectionIcon className="h-5 w-5 text-white" /> },
     { type: MedicalEventType.LAB_RESULT, label: 'CD4, Viral load', color: 'bg-sky-500', icon: <LabResultIcon className="h-5 w-5 text-white" /> },
     { type: MedicalEventType.OTHER, label: 'อื่นๆ', color: 'bg-yellow-500', icon: <OtherIcon className="h-5 w-5 text-white" /> },
-];
-
-const infections = {
-  "เชื้อรา (Fungal)": [ "Oral and Esophageal Candidiasis", "Pneumocystis Pneumonia (PJP)", "Cryptococcosis", "Histoplasmosis", "Talaromycosis" ],
-  "เชื้อแบคทีเรีย (Bacterial)": [ "Tuberculosis", "Mycobacterium Avium Complex (MAC)", "Recurrent Salmonella Septicemia" ],
-  "เชื้อไวรัส (Viral)": [ "Cytomegalovirus", "Progressive Multifocal Leukoencephalopathy (PML)", "Chronic Herpes Simplex Virus (HSV)", "Varicella Zoster Virus (VZV)" ],
-  "โปรโตซัว/ปรสิต (Protozoa/Parasite)": [ "Toxoplasmosis", "Cryptosporidiosis", "Isosporiasis", "Cyclosporiasis" ],
-  "มะเร็ง (Cancers)": [ "Kaposi’s Sarcoma (KS)", "Non-Hodgkin’s Lymphoma (NHL)", "Invasive Cervical Cancer" ],
-};
-
-const TB_TYPES = [
-    "Disemminated TB",
-    "TB lung",
-    "TB larynx",
-    "TB lymphadinitis",
-    "TB pleuritis",
-    "TB pericarditis",
-    "TB peritonitis",
-    "Tb colitis",
-    "TB meningitis",
-    "Tuberculoma",
-    "TB spine",
-    "TB arthritis",
-    "TB endophthalmitis",
-    "TB Liver abscess",
-    "TB splenic abscess",
-    "TB muscle abscess",
-    "TB Nephritis"
 ];
 
 
@@ -790,10 +755,11 @@ const AddEventForm: React.FC<AddEventFormProps> = ({ onSave, patientHistory, onE
 interface HivTreatmentTabProps {
     patient: Patient;
     onSaveEvent: (event: Omit<MedicalEvent, 'id'> | MedicalEvent) => void;
+    onSaveEventsBatch?: (events: Array<Omit<MedicalEvent, 'id'> | MedicalEvent>) => void;
     onDeleteEvent: (eventId: string) => void;
 }
 
-export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSaveEvent, onDeleteEvent }) => {
+export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSaveEvent, onSaveEventsBatch, onDeleteEvent }) => {
     const [editingEvent, setEditingEvent] = useState<MedicalEvent | null>(null);
     const [isDiagnosing, setIsDiagnosing] = useState(false);
     const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -1108,31 +1074,53 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
         setIsDiagnosing(false);
     };
 
+    const handleSaveBatchFallback = (events: Array<Omit<MedicalEvent, 'id'> | MedicalEvent>) => {
+        if (onSaveEventsBatch) {
+            onSaveEventsBatch(events);
+        } else if (events.length > 0) {
+            events.forEach(ev => onSaveEvent(ev));
+        }
+    };
+
     if (!hasDiagnosis) {
         if (isDiagnosing) {
             return (
-                <AddEventForm 
-                    onSave={handleSaveDiagnosis} 
-                    patientHistory={patient.medicalHistory} 
-                    onEditDiagnosis={() => {}} // This won't be called as there's no diagnosis to edit
-                    forceEventType={MedicalEventType.DIAGNOSIS}
-                    formTitle="บันทึกการวินิจฉัย HIV"
-                    onCancel={() => setIsDiagnosing(false)}
-                />
+                <div className="space-y-6">
+                    <AddEventForm 
+                        onSave={handleSaveDiagnosis} 
+                        patientHistory={patient.medicalHistory} 
+                        onEditDiagnosis={() => {}} // This won't be called as there's no diagnosis to edit
+                        forceEventType={MedicalEventType.DIAGNOSIS}
+                        formTitle="บันทึกการวินิจฉัย HIV"
+                        onCancel={() => setIsDiagnosing(false)}
+                    />
+                    <HivTextImportPanel
+                        patientHistory={patient.medicalHistory}
+                        existingLastRegimen={getCurrentArv(patient.medicalHistory)}
+                        onSaveEventsBatch={handleSaveBatchFallback}
+                    />
+                </div>
             );
         }
 
         return (
-            <div className="bg-white p-8 rounded-lg shadow-sm text-center border border-gray-200">
-                <h3 className="text-xl font-semibold text-gray-800">ผู้ป่วยรายนี้ยังไม่ได้รับการวินิจฉัยว่าเป็น HIV</h3>
-                <p className="text-gray-600 mt-2 mb-6">กดปุ่มเพื่อเปิดการวินิจฉัย HIV</p>
-                <button 
-                    onClick={() => setIsDiagnosing(true)} 
-                    className="inline-flex items-center px-6 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
-                >
-                    <PlusIcon className="mr-2 h-4 w-4" />
-                    เปิดการวินิจฉัย HIV
-                </button>
+            <div className="space-y-6">
+                <div className="bg-white p-8 rounded-lg shadow-sm text-center border border-gray-200">
+                    <h3 className="text-xl font-semibold text-gray-800">ผู้ป่วยรายนี้ยังไม่ได้รับการวินิจฉัยว่าเป็น HIV</h3>
+                    <p className="text-gray-600 mt-2 mb-6">กดปุ่มเพื่อเปิดการวินิจฉัย HIV หรือวางข้อความประวัติการรักษาด้านล่าง</p>
+                    <button 
+                        onClick={() => setIsDiagnosing(true)} 
+                        className="inline-flex items-center px-6 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                    >
+                        <PlusIcon className="mr-2 h-4 w-4" />
+                        เปิดการวินิจฉัย HIV
+                    </button>
+                </div>
+                <HivTextImportPanel
+                    patientHistory={patient.medicalHistory}
+                    existingLastRegimen={getCurrentArv(patient.medicalHistory)}
+                    onSaveEventsBatch={handleSaveBatchFallback}
+                />
             </div>
         );
     }
@@ -1484,7 +1472,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
     return (
         <div>
             <div className="print:hidden">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {/* 1. Combined First Diagnosis Date & First ARV Date */}
                 <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
                     <div className="space-y-2.5">
@@ -1499,47 +1487,34 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                     </div>
                 </div>
 
-                {/* 2. Last CD4 */}
+                {/* 2. Combined Last CD4 & Last HIV VL */}
                 <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
-                    <div>
-                        <p className="text-sm text-gray-500">Last CD4</p>
-                        <p className={`text-2xl font-bold mt-2 ${lastCd4 ? getLabMetricColorClass('cd4', lastCd4.value) : 'text-gray-400'}`}>
-                            {lastCd4 ? (
-                                <>
-                                    {lastCd4.value}
-                                    {lastCd4.percent ? (
-                                        <span className="text-sm font-semibold text-gray-500 ml-1.5">
-                                            ({lastCd4.percent}%)
-                                        </span>
-                                    ) : null}
-                                </>
-                            ) : (
-                                '-'
-                            )}
-                        </p>
+                    <div className="space-y-2.5">
+                        <div>
+                            <p className="text-xs text-gray-500">
+                                Last CD4{lastCd4 ? ` วันที่ ${formatThaiDateBE(lastCd4.date)}` : ''}
+                            </p>
+                            <p className={`text-base font-bold mt-0.5 tabular-nums ${lastCd4 ? getLabMetricColorClass('cd4', lastCd4.value) : 'text-gray-400'}`}>
+                                {lastCd4
+                                    ? `${lastCd4.value}${lastCd4.percent ? `(${lastCd4.percent}%)` : ''}`
+                                    : '-'}
+                            </p>
+                        </div>
+                        <div className="pt-2 border-t border-gray-100">
+                            <p className="text-xs text-gray-500">
+                                Last HIV VL{lastHivVl ? ` วันที่ ${formatThaiDateBE(lastHivVl.date)}` : ''}
+                            </p>
+                            <p
+                                className={`text-base font-bold mt-0.5 leading-snug break-words tabular-nums ${lastHivVl ? getLabMetricColorClass('hivVl', lastHivVl.value) : 'text-gray-400'}`}
+                                title={lastHivVl?.value || '-'}
+                            >
+                                {lastHivVl ? lastHivVl.value : '-'}
+                            </p>
+                        </div>
                     </div>
-                    <p className="text-xs text-gray-500 mt-2">
-                        {lastCd4 ? `วันที่ ${formatThaiDateBE(lastCd4.date)}` : 'ยังไม่มีผลตรวจ'}
-                    </p>
                 </div>
 
-                {/* 3. Last HIV VL */}
-                <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
-                    <div>
-                        <p className="text-sm text-gray-500">Last HIV VL</p>
-                        <p
-                            className={`text-2xl font-bold mt-2 leading-snug break-words ${lastHivVl ? getLabMetricColorClass('hivVl', lastHivVl.value) : 'text-gray-400'}`}
-                            title={lastHivVl?.value || '-'}
-                        >
-                            {lastHivVl ? lastHivVl.value : '-'}
-                        </p>
-                    </div>
-                    <p className="text-xs text-gray-500 mt-2">
-                        {lastHivVl ? `วันที่ ${formatThaiDateBE(lastHivVl.date)}` : 'ยังไม่มีผลตรวจ'}
-                    </p>
-                </div>
-
-                {/* 4. Current ARV */}
+                {/* 3. Current ARV */}
                 <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
                     <div>
                         <p className="text-sm text-gray-500">สูตรยา ARV ปัจจุบัน</p>
@@ -1549,7 +1524,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                     </div>
                 </div>
 
-                {/* 5. TPT */}
+                {/* 4. TPT */}
                 <div className="bg-white p-5 rounded-lg shadow-sm flex flex-col justify-between">
                     <div>
                         <p className="text-sm text-gray-500">TPT</p>
@@ -1566,12 +1541,17 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8">
-                {/* Left Column: Add Event Form */}
+                {/* Left Column: Add Event Form + Text Import */}
                 <div>
                      <AddEventForm 
                         onSave={onSaveEvent} 
                         patientHistory={patient.medicalHistory} 
                         onEditDiagnosis={handleEditEvent}
+                    />
+                    <HivTextImportPanel
+                        patientHistory={patient.medicalHistory}
+                        existingLastRegimen={currentArv}
+                        onSaveEventsBatch={handleSaveBatchFallback}
                     />
                 </div>
 

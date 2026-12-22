@@ -60,6 +60,44 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
 
     handleUpdatePatient({ ...updatedPatient, medicalHistory: newHistory });
   };
+
+  const handleSaveEventsBatch = (eventsData: Array<Omit<MedicalEvent, 'id'> | MedicalEvent>) => {
+    if (!eventsData || eventsData.length === 0) return;
+
+    let newHistory: MedicalEvent[] = [...patient.medicalHistory];
+    let updatedPatient: Patient = { ...patient };
+    const now = Date.now();
+
+    eventsData.forEach((eventData, idx) => {
+      if ('id' in eventData && eventData.id) {
+        const exists = newHistory.some(e => e.id === eventData.id);
+        if (exists) {
+          newHistory = newHistory.map(e => (e.id === eventData.id ? eventData : e));
+        } else {
+          newHistory = [eventData, ...newHistory];
+        }
+      } else {
+        const newEvent: MedicalEvent = {
+          ...eventData,
+          id: `evt-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        };
+        newHistory = [newEvent, ...newHistory];
+      }
+
+      if (eventData.type === 'DIAGNOSIS' && eventData.details) {
+        updatedPatient.สถานที่เริ่มการรักษาครั้งแรก = eventData.details['สถานที่เริ่มการรักษาครั้งแรก'];
+      }
+    });
+
+    updatedPatient.keyPopulation = normalizeKeyPopulation(
+      updatedPatient.keyPopulation,
+      updatedPatient.sex,
+      updatedPatient.dob,
+      newHistory
+    );
+
+    handleUpdatePatient({ ...updatedPatient, medicalHistory: newHistory });
+  };
   
   const handleDeleteEvent = (eventId: string) => {
     if (!window.confirm('คุณแน่ใจหรือไม่ว่าต้องการลบข้อมูลนี้? การกระทำนี้ไม่สามารถย้อนกลับได้')) {
@@ -147,7 +185,14 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
       case 'GENERAL':
         return <GeneralInfoTab patient={patient} onUpdate={handleUpdatePatient} />;
       case 'HIV':
-        return <HivTreatmentTab patient={patient} onSaveEvent={handleSaveEvent} onDeleteEvent={handleDeleteEvent} />;
+        return (
+          <HivTreatmentTab
+            patient={patient}
+            onSaveEvent={handleSaveEvent}
+            onSaveEventsBatch={handleSaveEventsBatch}
+            onDeleteEvent={handleDeleteEvent}
+          />
+        );
       case 'HBV_HCV':
         return <HbvHcvTab patient={patient} onUpdatePatient={handleUpdatePatient} />;
       case 'STD':

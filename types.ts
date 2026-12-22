@@ -183,6 +183,7 @@ export interface Patient {
   occupation?: string;
   partnerStatus?: string;
   partnerHivStatus?: string;
+  partnerHn?: string;
   address?: string;
   district?: string;
   subdistrict?: string;

@@ -576,44 +576,82 @@ const isArtChangeLine = (text: string): { matched: boolean; fromPart: string; to
     };
   };
 
-  // e.g. "Switch TLD to Kocitaf due to Cr high"
+  const cleanPrefixReason = (source: string, matchIndex?: number): string => {
+    if (!matchIndex || matchIndex <= 0) return '';
+    return source
+      .slice(0, matchIndex)
+      .replace(/[\s,;\-–—/•*]+$/g, '')
+      .replace(/\s+(?:and|then|และ|แล้ว|จึง|เลย|พร้อม|กับ)$/i, '')
+      .trim();
+  };
+
+  const isNegatedBefore = (source: string, matchIndex?: number): boolean => {
+    if (!matchIndex || matchIndex <= 0) return false;
+    const before = source.slice(Math.max(0, matchIndex - 15), matchIndex).trim();
+    return /(?:ไม่|ไม่ได้|ยังไม่|ไม่ต้อง|no|not|don'?t|didn'?t)$/i.test(before);
+  };
+
+  const combineReasons = (prefix: string, suffix: string): string =>
+    [prefix, suffix].filter(Boolean).join(' ').trim();
+
+  // e.g. "Switch TLD to Kocitaf due to Cr high" or "ย้ายไปรพ. Switch TLD to Kocitaf"
   const enFull = text.match(/(?:switch(?:ed)?|change(?:d)?|adjust(?:ed)?|shift(?:ed)?)\s+(?:from\s+)?(.+?)\s+(?:to|->|→)\s+(.+)/i);
-  if (enFull) {
+  if (enFull && !isNegatedBefore(text, enFull.index)) {
     const left = enFull[1].replace(/\b(?:art|arv|regimen|ยา|สูตร)\b/gi, '').trim();
     const { main, reason } = splitReason(enFull[2]);
+    const prefixReason = cleanPrefixReason(text, enFull.index);
     return {
       matched: true,
       fromPart: left,
       toPart: main,
-      reasonPart: reason,
+      reasonPart: combineReasons(prefixReason, reason),
     };
   }
 
-  // e.g. "เปลี่ยนสูตรจาก TLD เป็น Kocitaf" / "เปลี่ยนเป็น TDF/3TC/EFV" / "เปลี่ยน TLD -> Kocitaf"
-  const thFull = text.match(/(?:เปลี่ยนสูตรยา|เปลี่ยนสูตร|เปลี่ยนยา|ปรับยา|ปรับสูตร|เปลี่ยน)\s*(?:จาก\s*(.+?))?\s*(?:เป็น|->|→)\s*(.+)/i);
-  if (thFull) {
-    const { main, reason } = splitReason(thFull[2]);
-    return {
-      matched: true,
-      fromPart: (thFull[1] || '').trim(),
-      toPart: main,
-      reasonPart: reason,
-    };
-  }
-
-  // e.g. "เปลี่ยนยา TDF/3TC/EFV" / "เปลี่ยน TDF/3TC/EFV" / "เปลี่ยนยา Kocitaf เพราะเวียนหัว"
-  const thDirect = text.match(/^(?:[\s,\-–—•*]*)(เปลี่ยนสูตรยา|เปลี่ยนสูตร|เปลี่ยนยา|ปรับยา|ปรับสูตร|เปลี่ยน)\s*[:\-]?\s*(.+)/i);
-  if (thDirect) {
-    const keyword = thDirect[1];
+  // e.g. "เปลี่ยนสูตรจาก TLD เป็น Kocitaf" / "ย้ายไปโรงพยาบาลน่าน เปลี่ยนเป็น TLD" / "เปลี่ยน TLD -> Kocitaf"
+  const thFull = text.match(/(เปลี่ยนสูตรยา|เปลี่ยนสูตร|เปลี่ยนยา|ปรับยา|ปรับสูตร|เปลี่ยน)\s*(?:จาก\s*(.+?))?\s*(?:เป็น|->|→)\s*(.+)/i);
+  if (thFull && !isNegatedBefore(text, thFull.index)) {
+    const keyword = thFull[1];
     const explicitMedKeyword = /ยา|สูตร/.test(keyword);
-    const { main, reason } = splitReason(thDirect[2]);
+    const { main, reason } = splitReason(thFull[3]);
+    const prefixReason = cleanPrefixReason(text, thFull.index);
+    const isNonDrugThai = /^(?:สิทธิ์|สิทธิ|ที่อยู่|เบอร์|โทรศัพท์|นัด|วันนัด|โรงพยาบาล|รพ\.?|ชื่อ|นามสกุล|คำนำหน้า|แพทย์|หมอ|ห้อง|คลินิก|บัตร|แผนก|เวลา)/i.test(
+      (thFull[2] || main).trim()
+    );
+    if (explicitMedKeyword || !isNonDrugThai) {
+      const parsedTo = parseArvRegimenText(main);
+      if (explicitMedKeyword || parsedTo.drugs.length > 0 || /[A-Za-z]{2,}/.test(main)) {
+        return {
+          matched: true,
+          fromPart: (thFull[2] || '').trim(),
+          toPart: main,
+          reasonPart: combineReasons(prefixReason, reason),
+        };
+      }
+    }
+  }
+
+  // e.g. "เปลี่ยนยา TDF/3TC/EFV" / "ย้ายไปโรงพยาบาลน่าน เปลี่ยน TLD" / "เปลี่ยนยา Kocitaf เพราะเวียนหัว"
+  const thDirectRe = /(?:^|[\s,;(\-/•*])(เปลี่ยนสูตรยา|เปลี่ยนสูตร|เปลี่ยนยา|ปรับยา|ปรับสูตร|เปลี่ยน)\s*[:\-]?\s*(.+)/gi;
+  let thDirectMatch: RegExpExecArray | null;
+  while ((thDirectMatch = thDirectRe.exec(text)) !== null) {
+    const leadingDelim = thDirectMatch[0].match(/^[\s,;(\-/•*]+/);
+    const keywordStart = thDirectMatch.index + (leadingDelim ? leadingDelim[0].length : 0);
+    if (isNegatedBefore(text, keywordStart)) {
+      continue;
+    }
+
+    const keyword = thDirectMatch[1];
+    const explicitMedKeyword = /ยา|สูตร/.test(keyword);
+    const { main, reason } = splitReason(thDirectMatch[2]);
+    const prefixReason = cleanPrefixReason(text, keywordStart);
 
     if (explicitMedKeyword) {
       return {
         matched: true,
         fromPart: '',
         toPart: main,
-        reasonPart: reason,
+        reasonPart: combineReasons(prefixReason, reason),
       };
     }
 
@@ -626,20 +664,21 @@ const isArtChangeLine = (text: string): { matched: boolean; fromPart: string; to
           matched: true,
           fromPart: '',
           toPart: main,
-          reasonPart: reason,
+          reasonPart: combineReasons(prefixReason, reason),
         };
       }
     }
   }
 
   const enToOnly = text.match(/(?:switch(?:ed)?|change(?:d)?)\s+(?:art|arv|regimen)?\s*(?:to|->|→)?\s*(.+)/i);
-  if (enToOnly && !/นัด|appointment|hospital|โรงพยาบาล|รพ\.|สิทธิ์|สิทธิ/i.test(enToOnly[1])) {
+  if (enToOnly && !isNegatedBefore(text, enToOnly.index) && !/นัด|appointment|hospital|โรงพยาบาล|รพ\.|สิทธิ์|สิทธิ/i.test(enToOnly[1])) {
     const { main, reason } = splitReason(enToOnly[1]);
+    const prefixReason = cleanPrefixReason(text, enToOnly.index);
     return {
       matched: true,
       fromPart: '',
       toPart: main,
-      reasonPart: reason,
+      reasonPart: combineReasons(prefixReason, reason),
     };
   }
 

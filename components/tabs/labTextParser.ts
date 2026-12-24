@@ -215,8 +215,13 @@ const stripNoiseTokens = (raw: string): string => {
       /\b(?:\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g,
       ' '
     )
-    // Remove standalone timestamps
-    .replace(/(?:เวลา\s*)?\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*น\.?)?\b/g, ' ')
+    // Remove standalone timestamps (preserve VDRL titers like 1:16, 1:32, 1:64)
+    .replace(/(?:เวลา\s*)?\b(\d{1,2}):(\d{2})(?::\d{2})?(\s*น\.?)?\b/g, (full, h, m, unit) => {
+      if (!unit && !full.includes('เวลา') && h === '1' && ['16', '32', '64'].includes(m)) {
+        return full;
+      }
+      return ' ';
+    })
     // Remove parenthesized flags like ( High ), (Low), (H), (L), (Abnormal), (Critical), (N)
     .replace(/\(\s*(?:high|low|normal|abnormal|critical|panic|borderline|h|l|n|hh|ll|\*+)\s*\)/gi, ' ')
     // Remove parenthesized reference ranges like (13.0 - 16.7), (0 - 9999), (<200), (>= 90 ...)
@@ -338,8 +343,8 @@ const extractVdrlResult = (rest: string): string | null => {
   if (NO_LAB_RESULT_PATTERN.test(text)) {
     return null;
   }
-  // Titer format e.g. 1:2, 1 : 16, Reactive 1:8
-  const titerMatch = text.match(/\b(\d+)\s*:\s*(\d+)\b/);
+  // Titer format e.g. 1:2, 1 : 16, Reactive 1:8, Reactive1:2
+  const titerMatch = text.match(/(?:^|\D)(\d+)\s*:\s*(\d+)(?!\d)/);
   if (titerMatch) {
     return `${titerMatch[1]}:${titerMatch[2]}`;
   }
@@ -422,6 +427,7 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
   let hivVlIsTnd = false;
   let hivVlNoResult = false;
   let hivVlLodFromRemark: { value: string; source: string } | null = null;
+  let tphaFromRemark: { value: string; source: string; date?: string } | null = null;
   let hbvVlFromLogFallback: { value: string; source: string; date?: string } | null = null;
   let hcvVlAmbiguous = false;
 
@@ -493,6 +499,27 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
           const rawLod = normalizeNumberString(lodMatch[1]);
           const formattedLod = rawLod.startsWith('<') ? rawLod : `<${rawLod}`;
           hivVlLodFromRemark = { value: formattedLod, source: trimmedOriginal };
+        }
+      }
+      // Check VDRL/RPR remark line for TPHA result e.g.:
+      // "VDRL (RPR):หมายเหตุ TPHA = Reactive"
+      const remarkSplitMatch = trimmedOriginal.match(
+        /(?::\s*หมายเหตุ|หมายเหตุ|remark|comment|note)\s*[:\-]?\s*(.+)/i
+      );
+      if (remarkSplitMatch) {
+        const remarkBody = remarkSplitMatch[1].trim();
+        const tphaRemarkMatch = remarkBody.match(
+          /\b(?:tpha|tp[\s\-]*ha|tppa|fta[\s\-]*abs|syphilis\s*(?:ab|antibody|igg|igm|igg\/igm|rapid|test))\b\s*(?:\([^)]*\))?\s*[:=\-]?\s*(.+)/i
+        );
+        if (tphaRemarkMatch) {
+          const tphaRest = tphaRemarkMatch[1]
+            .split(/[,;\n]|(?:\s+(?:หมายเหตุ|remark|note|comment)\b)/i)[0]
+            .trim();
+          const tphaRes = extractSerologyResult(tphaRest);
+          if (tphaRes) {
+            tphaFromRemark = { value: tphaRes, source: trimmedOriginal, date: lineDate };
+            continue;
+          }
         }
       }
       ignoredLines.push(trimmedOriginal);
@@ -1078,6 +1105,17 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
       prevSource,
       'อ้างอิง LOD จากหมายเหตุ TND',
       prevDate
+    );
+  }
+
+  // Use TPHA result extracted from remark line (e.g. "VDRL (RPR):หมายเหตุ TPHA = Reactive")
+  if (tphaFromRemark && !values.tpha) {
+    setField(
+      'tpha',
+      tphaFromRemark.value,
+      tphaFromRemark.source,
+      'ดึงจากหมายเหตุ VDRL',
+      tphaFromRemark.date ?? fieldDates.vdrl
     );
   }
 

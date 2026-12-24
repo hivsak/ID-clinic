@@ -276,13 +276,21 @@ const extractFirstNumeric = (rest: string): string | null => {
   return normalizeNumberString(`${comp}${match[2]}`);
 };
 
+const NO_LAB_RESULT_PATTERN =
+  /(?:ไม่พบผล(?:\s*lab|\s*ตรวจ|\s*การตรวจ)?|ไม่มีผล(?:\s*lab|\s*ตรวจ)?|ยังไม่ออก(?:ผล)?|ผลยังไม่ออก|รอผล\s*lab|อยู่ระหว่าง(?:การ)?ตรวจ|no\s*lab\s*result|result\s*not\s*found|no\s*result)/i;
+
 const extractViralLoadValue = (rest: string): string | null => {
   const cleaned = rest.trim();
   if (!cleaned) return null;
 
+  // Pending / no result released yet (e.g. "ไม่พบผล Lab") -> skip completely
+  if (NO_LAB_RESULT_PATTERN.test(cleaned)) {
+    return null;
+  }
+
   // Target not detected / Undetected / TND -> 0
   if (
-    /(?:\btnd\b|target\s*not\s*detected|not\s*detected|undetect(?:ed|able)?|negative|\bneg\b|ไม่พบ|ตรวจไม่พบ|\bnd\b)/i.test(
+    /(?:\btnd\b|target\s*not\s*detected|not\s*detected|undetect(?:ed|able)?|negative|\bneg\b|ตรวจไม่พบ|ไม่พบเชื้อ|ไม่พบ|\bnd\b)/i.test(
       cleaned
     )
   ) {
@@ -309,6 +317,9 @@ const extractViralLoadValue = (rest: string): string | null => {
 const extractSerologyResult = (rest: string): 'Positive' | 'Negative' | 'Inconclusive' | null => {
   const text = rest.trim();
   if (!text) return null;
+  if (NO_LAB_RESULT_PATTERN.test(text)) {
+    return null;
+  }
   if (/(?:inconclusive|indeterminate|equivocal|borderline|grey\s*zone|gray\s*zone|weak(?:ly)?\s*(?:reactive|positive)|รอผล|สรุปไม่ได้)/i.test(text)) {
     return 'Inconclusive';
   }
@@ -324,6 +335,9 @@ const extractSerologyResult = (rest: string): 'Positive' | 'Negative' | 'Inconcl
 const extractVdrlResult = (rest: string): string | null => {
   const text = rest.trim();
   if (!text) return null;
+  if (NO_LAB_RESULT_PATTERN.test(text)) {
+    return null;
+  }
   // Titer format e.g. 1:2, 1 : 16, Reactive 1:8
   const titerMatch = text.match(/\b(\d+)\s*:\s*(\d+)\b/);
   if (titerMatch) {
@@ -406,6 +420,7 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
 
   let hivVlFromLogFallback: { value: string; source: string; date?: string } | null = null;
   let hivVlIsTnd = false;
+  let hivVlNoResult = false;
   let hivVlLodFromRemark: { value: string; source: string } | null = null;
   let hbvVlFromLogFallback: { value: string; source: string; date?: string } | null = null;
   let hcvVlAmbiguous = false;
@@ -515,6 +530,13 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
           /^(?:hiv[\s\-]*(?:1\s*)?(?:viral\s*load|vl|rna)|viral\s*load\s*hiv)(?:\s+(?:copy|copies|log|quant(?:itative)?|pcr|test|assay|count|10))*\s*(?:\([^)]*\))?\s*[:=\-]?\s*/i,
           ''
         );
+        if (NO_LAB_RESULT_PATTERN.test(rest)) {
+          if (!values.hivVl) {
+            hivVlNoResult = true;
+          }
+          matchedAnyInLine = false;
+          continue;
+        }
         const vl = extractViralLoadValue(rest);
         if (isLogLine) {
           if (vl === '0') {
@@ -525,8 +547,9 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
           continue;
         }
         if (vl) {
+          hivVlNoResult = false;
           if (
-            /(?:\btnd\b|target\s*not\s*detected|not\s*detected|undetect(?:ed|able)?|ไม่พบ|ตรวจไม่พบ)/i.test(
+            /(?:\btnd\b|target\s*not\s*detected|not\s*detected|undetect(?:ed|able)?|ไม่พบเชื้อ|ตรวจไม่พบ|ไม่พบ)/i.test(
               rest
             )
           ) {
@@ -1023,7 +1046,7 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
   }
 
   // Fallback for HIV / HBV VL if only a Log TND line existed
-  if (!values.hivVl && hivVlFromLogFallback) {
+  if (!values.hivVl && !hivVlNoResult && hivVlFromLogFallback) {
     hivVlIsTnd = true;
     setField(
       'hivVl',
@@ -1044,7 +1067,7 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
   }
 
   // Prefer LOD threshold from HIV Viral Load remark when result is TND / not detected
-  if (hivVlLodFromRemark && (hivVlIsTnd || !values.hivVl)) {
+  if (hivVlLodFromRemark && (hivVlIsTnd || (!values.hivVl && !hivVlNoResult))) {
     const prevSource = sourceLines.hivVl
       ? `${sourceLines.hivVl}\n${hivVlLodFromRemark.source}`
       : hivVlLodFromRemark.source;

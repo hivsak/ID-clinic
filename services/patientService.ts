@@ -402,6 +402,8 @@ export const updatePatient = async (patient: Patient): Promise<void> => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
+        // Serialize concurrent updates to the same patient (prevents DELETE/INSERT race & duplicate key errors)
+        await client.query('SELECT pg_advisory_xact_lock($1)', [patient.id]);
 
         // 1. Update Patients Table
         await client.query(`

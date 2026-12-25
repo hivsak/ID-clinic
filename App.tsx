@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { PatientList } from './components/PatientList';
 import { PatientDetail } from './components/PatientDetail';
@@ -222,20 +222,59 @@ const App: React.FC = () => {
     }
   }, [fetchPatients]);
   
+  const pendingPatientSavesRef = useRef<Map<number, Patient>>(new Map());
+  const activeSaveLoopsRef = useRef<Set<number>>(new Set());
+
   const handleUpdatePatient = useCallback(async (updatedPatient: Patient) => {
-    setSelectedPatient(updatedPatient);
-    
+    const patientId = updatedPatient.id;
+
+    // Update UI immediately and always keep only the newest pending snapshot for this patient
+    setSelectedPatient(prev => (prev && prev.id === patientId ? updatedPatient : prev));
+    setPatients(prev => prev.map(p => (p.id === patientId ? updatedPatient : p)));
+    pendingPatientSavesRef.current.set(patientId, updatedPatient);
+
+    // If a save loop is already running for this patient, it will pick up the newest snapshot next
+    if (activeSaveLoopsRef.current.has(patientId)) {
+        return;
+    }
+
+    activeSaveLoopsRef.current.add(patientId);
     try {
-        await updatePatient(updatedPatient);
-        const refreshedPatient = await getPatientById(updatedPatient.id);
-        if (refreshedPatient) {
-             setSelectedPatient(refreshedPatient);
-             setPatients(prev => prev.map(p => p.id === refreshedPatient.id ? refreshedPatient : p));
+        while (pendingPatientSavesRef.current.has(patientId)) {
+            const snapshot = pendingPatientSavesRef.current.get(patientId)!;
+            pendingPatientSavesRef.current.delete(patientId);
+
+            await updatePatient(snapshot);
+
+            // Refresh from DB only when no newer save was queued while writing
+            if (!pendingPatientSavesRef.current.has(patientId)) {
+                const refreshedPatient = await getPatientById(patientId);
+                if (refreshedPatient && !pendingPatientSavesRef.current.has(patientId)) {
+                    setSelectedPatient(prev =>
+                        prev && prev.id === refreshedPatient.id ? refreshedPatient : prev
+                    );
+                    setPatients(prev =>
+                        prev.map(p => (p.id === refreshedPatient.id ? refreshedPatient : p))
+                    );
+                }
+            }
         }
     } catch (err: any) {
-        console.error("Error updating patient", err);
-        const errorMsg = err instanceof Error ? err.message : (err.isTrusted ? 'Network Connection Failed' : JSON.stringify(err));
-        alert(`บันทึกการเปลี่ยนแปลงล้มเหลว\nสาเหตุ: ${errorMsg}`);
+        // Re-sync with database only if no newer snapshot is waiting to save
+        if (!pendingPatientSavesRef.current.has(patientId)) {
+            console.error("Error updating patient", err);
+            const errorMsg = err instanceof Error ? err.message : (err.isTrusted ? 'Network Connection Failed' : JSON.stringify(err));
+            alert(`บันทึกการเปลี่ยนแปลงล้มเหลว\nสาเหตุ: ${errorMsg}`);
+        } else {
+            console.warn("Superseded patient save failed; newer save queued", err);
+        }
+    } finally {
+        activeSaveLoopsRef.current.delete(patientId);
+        // Handle edge case where a new snapshot arrived right before finally cleaned up
+        if (pendingPatientSavesRef.current.has(patientId)) {
+            const nextSnapshot = pendingPatientSavesRef.current.get(patientId)!;
+            void handleUpdatePatient(nextSnapshot);
+        }
     }
   }, []);
 

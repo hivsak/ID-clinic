@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { labelClass, inputClass } from './utils';
-import { ChevronDownIcon } from './icons';
+import { ChevronDownIcon, XIcon } from './icons';
 
 export const HOSPITALS = [
     'โรงพยาบาลกันทรวิชัย',
@@ -47,23 +47,39 @@ export const HospitalSearchableSelect: React.FC<HospitalSearchableSelectProps> =
         if (selectedValue !== '' && !isInList) {
             setIsManualMode(true);
             setSearchTerm('อื่นๆ ระบุ');
-        } else {
+        } else if (selectedValue !== '') {
+            setIsManualMode(false);
             setSearchTerm(selectedValue);
-            if (selectedValue !== '') setIsManualMode(false);
+        } else if (!isManualMode) {
+            setSearchTerm('');
         }
-    }, [selectedValue, isInList]);
+    }, [selectedValue, isInList, isManualMode]);
+
+    const handleClear = () => {
+        setIsManualMode(false);
+        setSearchTerm('');
+        setIsOpen(false);
+        onSelect('');
+    };
 
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {
             if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
                 setIsOpen(false);
+                // ถ้าผู้ใช้ลบข้อความในช่องค้นหาจนว่าง ให้ล้างค่าที่เลือกออกเลย
+                if (searchTerm.trim() === '' && (selectedValue !== '' || isManualMode)) {
+                    setIsManualMode(false);
+                    onSelect('');
+                    setSearchTerm('');
+                    return;
+                }
                 // คืนค่า searchTerm ให้ตรงกับสิ่งที่เลือกอยู่
                 setSearchTerm(isManualMode ? 'อื่นๆ ระบุ' : selectedValue);
             }
         }
         document.addEventListener("mousedown", handleClickOutside);
         return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, [selectedValue, isManualMode]);
+    }, [selectedValue, isManualMode, searchTerm, onSelect]);
 
     const options = useMemo(() => [...HOSPITALS, 'อื่นๆ ระบุ'], []);
 
@@ -75,13 +91,17 @@ export const HospitalSearchableSelect: React.FC<HospitalSearchableSelectProps> =
     const handleOptionClick = (opt: string) => {
         if (opt === 'อื่นๆ ระบุ') {
             setIsManualMode(true);
+            setSearchTerm('อื่นๆ ระบุ');
             onSelect(''); // ล้างค่าเดิมเพื่อให้เริ่มกรอกใหม่
         } else {
             setIsManualMode(false);
+            setSearchTerm(opt);
             onSelect(opt);
         }
         setIsOpen(false);
     };
+
+    const hasValueOrDraft = selectedValue !== '' || isManualMode || searchTerm !== '';
 
     return (
         <div className="space-y-2" ref={wrapperRef}>
@@ -90,7 +110,7 @@ export const HospitalSearchableSelect: React.FC<HospitalSearchableSelectProps> =
                 <div className="relative mt-1">
                     <input
                         type="text"
-                        className={inputClass + " pr-10 neu-dropdown-input"}
+                        className={inputClass + ` ${hasValueOrDraft ? 'pr-16' : 'pr-10'} neu-dropdown-input`}
                         placeholder={placeholder}
                         value={searchTerm}
                         onChange={(e) => {
@@ -100,13 +120,35 @@ export const HospitalSearchableSelect: React.FC<HospitalSearchableSelectProps> =
                         onFocus={() => setIsOpen(true)}
                         autoComplete="off"
                     />
-                    <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-                        <ChevronDownIcon className="h-4 w-4 text-gray-400" />
+                    <div className="absolute inset-y-0 right-0 flex items-center gap-1 pr-2.5">
+                        {hasValueOrDraft && (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleClear();
+                                }}
+                                title="ล้างข้อมูล (ไม่เลือก)"
+                                aria-label="ล้างข้อมูล"
+                                className="p-0.5 rounded-full text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                            >
+                                <XIcon className="h-3.5 w-3.5" />
+                            </button>
+                        )}
+                        <ChevronDownIcon className="h-4 w-4 text-gray-400 pointer-events-none" />
                     </div>
                 </div>
 
                 {isOpen && (
                     <ul className="neu-dropdown-menu absolute z-50 w-full bg-white shadow-xl max-h-60 rounded-xl py-1 text-sm ring-1 ring-black ring-opacity-5 overflow-auto focus:outline-none mt-1 border border-slate-100">
+                        {(selectedValue !== '' || isManualMode) && (
+                            <li
+                                className="neu-dropdown-item cursor-pointer select-none relative py-2.5 px-4 text-slate-500 hover:bg-rose-50 hover:text-rose-600 border-b border-slate-100 italic transition-colors"
+                                onClick={handleClear}
+                            >
+                                -- ไม่เลือก (ล้างค่า) --
+                            </li>
+                        )}
                         {filteredOptions.length === 0 ? (
                             <li className="px-4 py-2 text-slate-400 italic">ไม่พบตัวเลือก</li>
                         ) : (

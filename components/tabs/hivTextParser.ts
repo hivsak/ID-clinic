@@ -578,11 +578,15 @@ const isArtChangeLine = (text: string): { matched: boolean; fromPart: string; to
 
   const cleanPrefixReason = (source: string, matchIndex?: number): string => {
     if (!matchIndex || matchIndex <= 0) return '';
-    return source
+    const cleaned = source
       .slice(0, matchIndex)
       .replace(/[\s,;\-–—/•*]+$/g, '')
       .replace(/\s+(?:and|then|และ|แล้ว|จึง|เลย|พร้อม|กับ)$/i, '')
       .trim();
+    if (/^(?:plan|แผน(?:การรักษา)?|p)\s*[:\-]?$/i.test(cleaned)) {
+      return '';
+    }
+    return cleaned;
   };
 
   const isNegatedBefore = (source: string, matchIndex?: number): boolean => {
@@ -822,11 +826,22 @@ export const parseHivHistoryText = (
       continue;
     }
 
+    const currentBlock = blocks[blocks.length - 1];
+    const isUndatedArtChangeContinuation =
+      Boolean(currentBlock) &&
+      !startsWithDate(line) &&
+      !isDiagnosisLine(currentBlock[0]) &&
+      !currentBlock.some((l) => isArtStartLine(stripAnyDateFromLine(l)).matched) &&
+      !currentBlock.some((l) => isArtChangeLine(stripAnyDateFromLine(l)).matched) &&
+      !currentBlock.some((l) => isMissedMedsLine(stripAnyDateFromLine(l))) &&
+      !currentBlock.some((l) => isProphylaxisLine(stripAnyDateFromLine(l)).matched) &&
+      isArtChangeLine(line).matched;
+
     const startsNew =
       blocks.length === 0 ||
       startsWithDate(line) ||
       isDiagnosisLine(line) ||
-      isExplicitNewActionLine(line);
+      (isExplicitNewActionLine(line) && !isUndatedArtChangeContinuation);
 
     if (startsNew) {
       blocks.push([line]);
@@ -938,8 +953,30 @@ export const parseHivHistoryText = (
     }
 
     // 2. ART_CHANGE (check before ART_START so "switch/change" doesn't fall into start)
-    const artChange = isArtChangeLine(bodyText);
+    // Scan each line inside the block so visit-note lines (e.g. มาตามนัด, Last CD4, Last HIV VL)
+    // are cleanly placed into เหตุผล while the Plan / เปลี่ยน line supplies the regimen.
+    let artChangeLineIdx = -1;
+    let artChange: { matched: boolean; fromPart: string; toPart: string; reasonPart: string } = {
+      matched: false,
+      fromPart: '',
+      toPart: '',
+      reasonPart: '',
+    };
+    for (let i = 0; i < bodyLines.length; i++) {
+      const candidate = isArtChangeLine(bodyLines[i]);
+      if (candidate.matched) {
+        artChangeLineIdx = i;
+        artChange = candidate;
+        break;
+      }
+    }
     if (artChange.matched) {
+      const changeDate = blockDate || lastSeenDate || '';
+      const changeWarnings: string[] = [];
+      if (!changeDate) {
+        changeWarnings.push('ไม่พบวันที่ กรุณาระบุวันที่เอง');
+      }
+
       const fromParsed = artChange.fromPart ? parseArvRegimenText(artChange.fromPart) : null;
       const toParsed = parseArvRegimenText(artChange.toPart);
       const fromRegimen = fromParsed?.regimen || runningRegimen || artChange.fromPart;
@@ -950,27 +987,33 @@ export const parseHivHistoryText = (
         ...(fromParsed?.unknownDrugs || []),
       ];
       if (toParsed.unknownDrugs.length > 0) {
-        warnings.push(`ไม่พบชื่อยา "${toParsed.unknownDrugs.join(', ')}" ในระบบ กรุณาตรวจสอบและเลือกสูตรยาด้วยตนเอง`);
+        changeWarnings.push(`ไม่พบชื่อยา "${toParsed.unknownDrugs.join(', ')}" ในระบบ กรุณาตรวจสอบและเลือกสูตรยาด้วยตนเอง`);
       } else if (!toRegimen) {
-        warnings.push(`ไม่พบสูตรยาที่ตรงกับข้อมูลในระบบ จากข้อความ "${artChange.toPart || bodyText}"`);
+        changeWarnings.push(`ไม่พบสูตรยาที่ตรงกับข้อมูลในระบบ จากข้อความ "${artChange.toPart || bodyText}"`);
       }
 
       if (toRegimen) runningRegimen = toRegimen;
 
+      const otherLines = bodyLines.filter((_, idx) => idx !== artChangeLineIdx);
+      const combinedReason = [...otherLines, artChange.reasonPart]
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join('\n');
+
       const details: Record<string, any> = {};
       if (fromRegimen) details['จาก'] = fromRegimen;
       if (toRegimen) details['เป็น'] = toRegimen;
-      if (artChange.reasonPart) details['เหตุผล'] = artChange.reasonPart;
+      if (combinedReason) details['เหตุผล'] = combinedReason;
 
       events.push({
         tempId: makeTempId(events.length),
         selected: true,
         type: MedicalEventType.ART_CHANGE,
-        date: blockDate,
+        date: changeDate,
         title: EVENT_TYPE_LABEL_MAP[MedicalEventType.ART_CHANGE],
         details,
         sourceText: fullText,
-        warnings,
+        warnings: changeWarnings,
         unknownDrugs,
       });
 
@@ -980,11 +1023,11 @@ export const parseHivHistoryText = (
           tempId: makeTempId(events.length),
           selected: true,
           type: MedicalEventType.OPPORTUNISTIC_INFECTION,
-          date: blockDate,
+          date: changeDate,
           title: EVENT_TYPE_LABEL_MAP[MedicalEventType.OPPORTUNISTIC_INFECTION],
           details: { infections: ois },
           sourceText: fullText,
-          warnings: blockDate ? [] : ['ไม่พบวันที่ติดเชื้อ กรุณาระบุวันที่เอง'],
+          warnings: changeDate ? [] : ['ไม่พบวันที่ติดเชื้อ กรุณาระบุวันที่เอง'],
           unknownDrugs: [],
         });
       }

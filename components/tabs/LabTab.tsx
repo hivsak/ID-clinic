@@ -222,10 +222,10 @@ const getLabResultTone = (key: FieldKey, rawVal: string): LabTone => {
     case 'hba1c': {
       const parsed = parseNumericValue(trimmed);
       if (!parsed) return 'neutral';
-      if (parsed.comparator === '<') return parsed.num <= 5.9 ? 'favorable' : 'neutral';
-      if (parsed.comparator === '>') return parsed.num >= 6.5 ? 'abnormal' : 'neutral';
-      if (parsed.num >= 6.5) return 'abnormal';
-      if (parsed.num <= 5.9) return 'favorable';
+      if (parsed.comparator === '<') return parsed.num <= 7.0 ? 'favorable' : 'neutral';
+      if (parsed.comparator === '>') return parsed.num >= 7.0 ? 'abnormal' : 'neutral';
+      if (parsed.num > 7.0) return 'abnormal';
+      if (parsed.num <= 7.0) return 'favorable';
       return 'neutral';
     }
     case 'fbs': {

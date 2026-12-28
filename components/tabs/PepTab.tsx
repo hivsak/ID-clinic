@@ -107,7 +107,7 @@ const EditPepModal: React.FC<{
                 </div>
                 <div className="p-4 space-y-4">
                     <div>
-                        <label className={labelClass}>วันที่มาตรวจ</label>
+                        <label className={labelClass}>วันที่มารับยา</label>
                         <DateInput value={date} onChange={e => setDate(e.target.value)} />
                     </div>
                     <div>
@@ -226,7 +226,7 @@ export const PepTab: React.FC<PepTabProps> = ({ patient, onUpdatePatient }) => {
                     ) : (
                         <>
                             <div>
-                                <label htmlFor="pepDate" className={labelClass}>วันที่มาตรวจ</label>
+                                <label htmlFor="pepDate" className={labelClass}>วันที่มารับยา</label>
                                 <DateInput id="pepDate" value={newDate} onChange={e => setNewDate(e.target.value)} />
                             </div>
                             <button onClick={handleAddPepRecord} className="w-full flex items-center justify-center gap-x-2 px-4 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">
@@ -253,7 +253,7 @@ export const PepTab: React.FC<PepTabProps> = ({ patient, onUpdatePatient }) => {
                                         </span>
                                     </div>
                                     <p className="text-gray-600">
-                                        วันที่: <span className="font-medium text-gray-800">{formatThaiDateBE(rec.date)}</span>
+                                        วันที่มารับยา: <span className="font-medium text-gray-800">{formatThaiDateBE(rec.date)}</span>
                                     </p>
                                 </div>
                                 <div className="flex items-center">

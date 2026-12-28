@@ -393,7 +393,7 @@
         }
 
         /* Checkboxes & Radios -> Clean emerald accent */
-        html.ui-neumorphism input[type="checkbox"],
+        html.ui-neumorphism input[type="checkbox"].keep-checkmark,
         html.ui-neumorphism input[type="radio"] {
           accent-color: #059669 !important;
           box-shadow: 2px 2px 5px rgba(148, 165, 184, 0.25), -2px -2px 5px var(--neu-shadow-light);
@@ -1347,6 +1347,44 @@
           border: 1px solid rgba(255, 255, 255, 0.95);
           box-shadow: 0 8px 20px rgba(15, 52, 58, 0.12);
         }
+      }
+
+      /* Global circular radio-button appearance for all checkboxes except Lab table PrEP/NPEP (.keep-checkmark) */
+      input[type="checkbox"]:not(.keep-checkmark) {
+        -webkit-appearance: none !important;
+        appearance: none !important;
+        border-radius: 9999px !important;
+        background-color: #ffffff;
+        border: 1.5px solid #cbd5e1;
+        background-image: radial-gradient(circle, #059669 0%, #059669 44%, transparent 48%);
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: 0% 0%;
+        transition: background-size 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+        vertical-align: middle;
+        flex-shrink: 0;
+      }
+      input[type="checkbox"]:not(.keep-checkmark):checked {
+        border-color: #059669 !important;
+        background-color: #ffffff !important;
+        background-size: 100% 100%;
+      }
+      input[type="checkbox"]:not(.keep-checkmark):focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2.5px rgba(16, 185, 129, 0.28);
+      }
+      input[type="checkbox"]:not(.keep-checkmark):disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      html.ui-neumorphism input[type="checkbox"]:not(.keep-checkmark) {
+        background-color: #ffffff;
+        border-color: #cbd5e1;
+        box-shadow: 2px 2px 5px rgba(148, 165, 184, 0.25), -2px -2px 5px var(--neu-shadow-light);
+      }
+      html.ui-neumorphism input[type="checkbox"]:not(.keep-checkmark):checked {
+        border-color: #059669 !important;
+        background-color: #ffffff !important;
       }
 
       @page {

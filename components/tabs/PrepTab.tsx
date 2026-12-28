@@ -1,8 +1,7 @@
-
 import React, { useState, useEffect } from 'react';
 import { Patient, PrepRecord } from '../../types';
 import { PlusIcon, TrashIcon, EditIcon } from '../icons';
-import { formatThaiDateBE, inputClass, labelClass, toLocalISOString } from '../utils';
+import { formatThaiDateBE, labelClass, toLocalISOString } from '../utils';
 import { DateInput } from '../DateInput';
 
 interface PrepTabProps {
@@ -16,13 +15,11 @@ const EditPrepModal: React.FC<{
     onClose: () => void;
     onSave: (record: PrepRecord) => void;
 }> = ({ isOpen, record, onClose, onSave }) => {
-    const [dateStart, setDateStart] = useState('');
-    const [dateStop, setDateStop] = useState('');
+    const [date, setDate] = useState('');
 
     useEffect(() => {
         if (record) {
-            setDateStart(record.dateStart);
-            setDateStop(record.dateStop || '');
+            setDate(record.dateStart);
         }
     }, [record]);
 
@@ -37,17 +34,13 @@ const EditPrepModal: React.FC<{
                 </div>
                 <div className="p-4 space-y-4">
                     <div>
-                        <label className={labelClass}>วันที่เริ่มรับ PrEP</label>
-                        <DateInput value={dateStart} onChange={e => setDateStart(e.target.value)} />
-                    </div>
-                    <div>
-                        <label className={labelClass}>วันที่หยุดรับ PrEP (ถ้ามี)</label>
-                        <DateInput value={dateStop} onChange={e => setDateStop(e.target.value)} />
+                        <label className={labelClass}>วันที่มารับยา PrEP</label>
+                        <DateInput value={date} onChange={e => setDate(e.target.value)} />
                     </div>
                     <div className="flex justify-end gap-2 pt-2">
                         <button onClick={onClose} className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">ยกเลิก</button>
-                        <button 
-                            onClick={() => onSave({ ...record, dateStart, dateStop: dateStop || undefined })} 
+                        <button
+                            onClick={() => onSave({ ...record, dateStart: date, dateStop: undefined })}
                             className="px-4 py-2 text-sm text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
                         >
                             บันทึก
@@ -60,35 +53,20 @@ const EditPrepModal: React.FC<{
 };
 
 export const PrepTab: React.FC<PrepTabProps> = ({ patient, onUpdatePatient }) => {
-    const [newStartDate, setNewStartDate] = useState(toLocalISOString(new Date()));
-    const [stopDateForLatest, setStopDateForLatest] = useState(toLocalISOString(new Date()));
+    const [newDate, setNewDate] = useState(toLocalISOString(new Date()));
     const [editingRecord, setEditingRecord] = useState<PrepRecord | null>(null);
 
-    const sortedRecords = [...(patient.prepInfo?.records || [])].sort((a, b) => new Date(a.dateStart).getTime() - new Date(b.dateStart).getTime());
-    const latestRecord = sortedRecords.length > 0 ? sortedRecords[sortedRecords.length - 1] : null;
-
-    const isCurrentlyOnPrep = latestRecord && !latestRecord.dateStop;
-    
-    const handleStartPrep = () => {
-        if (!newStartDate) return;
+    const handleAddPrepRecord = () => {
+        if (!newDate) return;
 
         const newRecord: PrepRecord = {
             id: `prep-${Date.now()}`,
-            dateStart: newStartDate,
+            dateStart: newDate,
         };
-        
+
         const updatedRecords = [...(patient.prepInfo?.records || []), newRecord];
         onUpdatePatient({ ...patient, prepInfo: { records: updatedRecords } });
-        setNewStartDate(toLocalISOString(new Date()));
-    };
-    
-    const handleStopPrep = () => {
-        if (!latestRecord || !stopDateForLatest) return;
-        
-        const updatedRecord = { ...latestRecord, dateStop: stopDateForLatest };
-        const updatedRecords = (patient.prepInfo?.records || []).map(r => r.id === latestRecord.id ? updatedRecord : r);
-        
-        onUpdatePatient({ ...patient, prepInfo: { records: updatedRecords } });
+        setNewDate(toLocalISOString(new Date()));
     };
 
     const handleUpdatePrepRecord = (updatedRecord: PrepRecord) => {
@@ -103,105 +81,75 @@ export const PrepTab: React.FC<PrepTabProps> = ({ patient, onUpdatePatient }) =>
         onUpdatePatient({ ...patient, prepInfo: { records: updatedRecords } });
     };
 
+    const sortedRecords = [...(patient.prepInfo?.records || [])].sort(
+        (a, b) => new Date(b.dateStart).getTime() - new Date(a.dateStart).getTime()
+    );
+
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {/* Left Column: Form */}
             <div className="bg-white p-6 rounded-lg shadow-sm border">
-                <h3 className="text-xl font-semibold text-gray-800 mb-6">ลงข้อมูลการรับ PrEP</h3>
-                
-                {/* Action Form */}
-                <div className="p-4 border rounded-md bg-gray-50 space-y-3">
-                    {isCurrentlyOnPrep && latestRecord ? (
-                        <>
-                            <p className="font-semibold">หยุดรับ PrEP (สำหรับรอบปัจจุบัน)</p>
-                            <div>
-                                <label htmlFor="startDateDisplay" className={labelClass}>วันที่เริ่ม</label>
-                                <input type="text" id="startDateDisplay" value={formatThaiDateBE(latestRecord.dateStart)} className={inputClass + " bg-gray-200"} readOnly />
-                            </div>
-                            <div>
-                                <label htmlFor="stopDate" className={labelClass}>วันที่หยุดรับ PrEP</label>
-                                <DateInput id="stopDate" value={stopDateForLatest} onChange={e => setStopDateForLatest(e.target.value)} />
-                            </div>
-                            <button onClick={handleStopPrep} className="w-full flex items-center justify-center gap-x-2 px-4 py-2 text-sm font-medium text-white bg-rose-600 rounded-lg hover:bg-rose-700">
-                                บันทึกวันที่หยุด
-                            </button>
-                        </>
-                    ) : (
-                        <>
-                            <p className="font-semibold">เริ่มรับ PrEP รอบใหม่</p>
-                            <div>
-                                <label htmlFor="startDate" className={labelClass}>วันที่เริ่มรับ PrEP</label>
-                                <DateInput id="startDate" value={newStartDate} onChange={e => setNewStartDate(e.target.value)} />
-                            </div>
-                            <button onClick={handleStartPrep} className="w-full flex items-center justify-center gap-x-2 px-4 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">
-                                <PlusIcon className="h-4 w-4" /> บันทึกวันที่เริ่ม
-                            </button>
-                        </>
-                    )}
-                </div>
-            </div>
-
-            {/* Right Column: Status Summary and History */}
-            <div className="space-y-6">
-                <div className={`p-6 rounded-lg shadow-sm border ${isCurrentlyOnPrep ? 'bg-emerald-50 border-emerald-200' : 'bg-white'}`}>
-                    <h3 className="text-lg font-semibold text-gray-800 mb-4">สถานะ PrEP ปัจจุบัน</h3>
-                    {isCurrentlyOnPrep && latestRecord ? (
-                        <div>
-                            <p className="text-2xl font-bold text-emerald-600">อยู่ระหว่างการรับ PrEP</p>
-                            <p className="text-gray-600 mt-2">
-                                ตั้งแต่ {formatThaiDateBE(latestRecord.dateStart)}
-                            </p>
-                        </div>
-                    ) : (
-                        <p className="text-gray-500">ไม่ได้อยู่ระหว่างการรับ PrEP</p>
-                    )}
-                </div>
-
-                {/* History */}
-                 <div className="bg-white p-6 rounded-lg shadow-sm border">
-                    <h4 className="font-semibold text-gray-800 mb-3">ประวัติการรับ PrEP ทั้งหมด</h4>
-                    <div className="space-y-2 max-h-96 overflow-y-auto pr-2">
-                        {sortedRecords.length > 0 ? (
-                            [...sortedRecords].reverse().map(rec => ( // reverse for chronological display
-                                <div key={rec.id} className="flex justify-between items-center bg-gray-50 p-3 rounded-md text-sm group relative">
-                                    <div className="flex-1">
-                                        <p>
-                                            <span className="font-medium text-gray-600">เริ่ม: </span> 
-                                            <span className="text-gray-800">{formatThaiDateBE(rec.dateStart)}</span>
-                                        </p>
-                                        <p>
-                                            <span className="font-medium text-gray-600">หยุด: </span>
-                                            <span className="text-gray-800">{rec.dateStop ? formatThaiDateBE(rec.dateStop) : 'ยังไม่หยุด'}</span>
-                                        </p>
-                                    </div>
-                                    <div className="flex items-center">
-                                        <button 
-                                            type="button"
-                                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingRecord(rec); }} 
-                                            className="p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-full transition-colors ml-2"
-                                            title="แก้ไข"
-                                        >
-                                            <EditIcon className="h-4 w-4"/>
-                                        </button>
-                                        <button 
-                                            type="button"
-                                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDeleteRecord(rec.id); }} 
-                                            className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors ml-1 relative z-20"
-                                            title="ลบข้อมูล"
-                                        >
-                                            <TrashIcon className="h-4 w-4 pointer-events-none"/>
-                                        </button>
-                                    </div>
-                                </div>
-                            ))
-                        ) : (
-                            <p className="text-sm text-gray-400 text-center py-4">ไม่มีประวัติ</p>
-                        )}
+                <h3 className="text-xl font-semibold text-gray-800 mb-6">บันทึกประวัติการรับ PrEP</h3>
+                <div className="space-y-4">
+                    <div>
+                        <label htmlFor="prepDate" className={labelClass}>วันที่มารับยา PrEP</label>
+                        <DateInput id="prepDate" value={newDate} onChange={e => setNewDate(e.target.value)} />
                     </div>
+                    <button
+                        onClick={handleAddPrepRecord}
+                        className="w-full flex items-center justify-center gap-x-2 px-4 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                    >
+                        <PlusIcon className="h-4 w-4" /> บันทึกข้อมูล
+                    </button>
                 </div>
             </div>
 
-            <EditPrepModal 
+            {/* Right Column: History */}
+            <div className="bg-white p-6 rounded-lg shadow-sm border">
+                <h3 className="text-xl font-semibold text-gray-800 mb-6">
+                    ประวัติการรับ PrEP ({sortedRecords.length} ครั้ง)
+                </h3>
+                <div className="space-y-2 max-h-96 overflow-y-auto pr-2">
+                    {sortedRecords.length > 0 ? (
+                        sortedRecords.map(rec => (
+                            <div key={rec.id} className="flex justify-between items-center bg-gray-50 p-3 rounded-md text-sm group relative">
+                                <div>
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-100 text-emerald-700">
+                                            PrEP
+                                        </span>
+                                    </div>
+                                    <p className="text-gray-600">
+                                        วันที่มารับยา: <span className="font-medium text-gray-800">{formatThaiDateBE(rec.dateStart)}</span>
+                                    </p>
+                                </div>
+                                <div className="flex items-center">
+                                    <button
+                                        type="button"
+                                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingRecord(rec); }}
+                                        className="p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-full transition-colors ml-2"
+                                        title="แก้ไข"
+                                    >
+                                        <EditIcon className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDeleteRecord(rec.id); }}
+                                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors ml-1 relative z-20"
+                                        title="ลบข้อมูล"
+                                    >
+                                        <TrashIcon className="h-4 w-4 pointer-events-none" />
+                                    </button>
+                                </div>
+                            </div>
+                        ))
+                    ) : (
+                        <p className="text-sm text-gray-400 text-center py-4">ไม่มีประวัติการรับ PrEP</p>
+                    )}
+                </div>
+            </div>
+
+            <EditPrepModal
                 isOpen={!!editingRecord}
                 record={editingRecord}
                 onClose={() => setEditingRecord(null)}

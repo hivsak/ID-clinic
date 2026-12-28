@@ -1267,7 +1267,7 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
             const prepInRange = p.prepInfo?.records?.filter(r => isInRange(r.dateStart)) || [];
             if (prepInRange.length > 0) {
                 s.prep += prepInRange.length;
-                prepInRange.forEach(r => s.lists.prep.push({ hn: p.hn, name: `${p.firstName} ${p.lastName}`, date: r.dateStart, detail: 'เริ่มรับ PrEP' }));
+                prepInRange.forEach(r => s.lists.prep.push({ hn: p.hn, name: `${p.firstName} ${p.lastName}`, date: r.dateStart, detail: 'มารับยา PrEP' }));
             }
 
             const pepInRange = p.pepInfo?.records?.filter(r => isInRange(r.date)) || [];

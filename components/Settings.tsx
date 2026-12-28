@@ -363,8 +363,7 @@ export const Settings: React.FC = () => {
 
                 // 5. PrEP Status
                 const prepRecords = p.prepInfo?.records || [];
-                const activePrep = prepRecords.some(r => !r.dateStop);
-                const prepStatus = activePrep ? 'Active' : (prepRecords.length > 0 ? 'Past History' : 'Never');
+                const prepStatus = prepRecords.length > 0 ? `Yes (${prepRecords.length} times)` : 'Never';
 
                 // 6. PEP Status
                 const pepRecords = p.pepInfo?.records || [];
@@ -506,8 +505,7 @@ export const Settings: React.FC = () => {
             const prevRows: any[] = [];
             patients.forEach(p => {
                 p.prepInfo?.records?.forEach(r => {
-                    if (isInRange(r.dateStart)) prevRows.push({ Date: r.dateStart, HN: p.hn, Type: 'PrEP', Event: 'Start', Detail: '' });
-                    if (r.dateStop && isInRange(r.dateStop)) prevRows.push({ Date: r.dateStop, HN: p.hn, Type: 'PrEP', Event: 'Stop', Detail: '' });
+                    if (isInRange(r.dateStart)) prevRows.push({ Date: r.dateStart, HN: p.hn, Type: 'PrEP', Event: 'Received', Detail: '' });
                 });
                 p.pepInfo?.records?.forEach(r => {
                     if (isInRange(r.date)) prevRows.push({ Date: r.date, HN: p.hn, Type: 'PEP', Event: 'Received', Detail: r.type });

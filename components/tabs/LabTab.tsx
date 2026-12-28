@@ -1557,7 +1557,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
             type="checkbox"
             checked={checked}
             onChange={e => onFieldChange(row.key, e.target.checked)}
-            className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600"
+            className="keep-checkmark h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600"
           />
           <span className={`text-[11px] font-medium ${checked ? 'text-emerald-700' : 'text-slate-400'}`}>
             {checked ? 'มารับ' : '-'}
@@ -1673,7 +1673,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
               checked
               onChange={() => handleQuickToggleCheckbox(col, row.key as 'prep' | 'npep')}
               title="มารับบริการในวันนี้ (คลิกเพื่อเปลี่ยนสถานะ)"
-              className="h-3.5 w-3.5 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600"
+              className="keep-checkmark h-3.5 w-3.5 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600"
             />
           </div>
         );

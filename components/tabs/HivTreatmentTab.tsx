@@ -300,13 +300,13 @@ const TimelineIcon: React.FC<{ type: MedicalEventType }> = ({ type }) => {
 };
 
 const eventTypes = [
-    { type: MedicalEventType.DIAGNOSIS, label: 'ได้รับการวินิจฉัย', color: 'bg-gray-500', icon: <DiagnosisIcon className="h-5 w-5 text-white" /> },
-    { type: MedicalEventType.ART_START, label: 'เริ่มยา', color: 'bg-green-500', icon: <ArtStartIcon className="h-5 w-5 text-white" /> },
+    { type: MedicalEventType.DIAGNOSIS, label: 'First Diag HIV', color: 'bg-gray-500', icon: <DiagnosisIcon className="h-5 w-5 text-white" /> },
+    { type: MedicalEventType.ART_START, label: 'เริ่มยาARV/Restart', color: 'bg-green-500', icon: <ArtStartIcon className="h-5 w-5 text-white" /> },
     { type: MedicalEventType.PROPHYLAXIS, label: 'การป้องกัน', color: 'bg-orange-500', icon: <ProphylaxisIcon className="h-5 w-5 text-white" /> },
     { type: MedicalEventType.MISSED_MEDS, label: 'ประวัติขาดยา', color: 'bg-rose-500', icon: <MissedMedsIcon className="h-5 w-5 text-white" /> },
     { type: MedicalEventType.ART_CHANGE, label: 'เปลี่ยนสูตรยา', color: 'bg-lime-500', icon: <ArtChangeIcon className="h-5 w-5 text-white" /> },
     { type: MedicalEventType.OPPORTUNISTIC_INFECTION, label: 'การติดเชื้อ', color: 'bg-red-500', icon: <InfectionIcon className="h-5 w-5 text-white" /> },
-    { type: MedicalEventType.LAB_RESULT, label: 'CD4, Viral load', color: 'bg-sky-500', icon: <LabResultIcon className="h-5 w-5 text-white" /> },
+    { type: MedicalEventType.LAB_RESULT, label: 'CD4/HIV VL', color: 'bg-sky-500', icon: <LabResultIcon className="h-5 w-5 text-white" /> },
     { type: MedicalEventType.OTHER, label: 'อื่นๆ', color: 'bg-yellow-500', icon: <OtherIcon className="h-5 w-5 text-white" /> },
 ];
 

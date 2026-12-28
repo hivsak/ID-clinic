@@ -362,12 +362,11 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                                 </span>
                             ) : annualLabStatus.status === 'first_year' ? (
                                 <span
-                                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold whitespace-nowrap"
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-100 text-amber-700 border border-amber-200 text-sm font-extrabold leading-none"
                                     title={annualLabStatus.tooltip}
                                     aria-label={annualLabStatus.tooltip}
                                 >
-                                    <ExclamationIcon className="h-3.5 w-3.5 shrink-0" />
-                                    {annualLabStatus.label}
+                                    1
                                 </span>
                             ) : annualLabStatus.status === 'overdue' ? (
                                 <span

@@ -310,6 +310,29 @@ const eventTypes = [
     { type: MedicalEventType.OTHER, label: 'อื่นๆ', color: 'bg-yellow-500', icon: <OtherIcon className="h-5 w-5 text-white" /> },
 ];
 
+// Same-day chronological priority (lower number = happens earlier = lower on descending timeline)
+const CORE_EVENT_PRIORITY: Record<MedicalEventType, number> = {
+    [MedicalEventType.DIAGNOSIS]: 1,
+    [MedicalEventType.OPPORTUNISTIC_INFECTION]: 2,
+    [MedicalEventType.ART_START]: 3,
+    [MedicalEventType.ART_CHANGE]: 4,
+    [MedicalEventType.PROPHYLAXIS]: 5,
+    [MedicalEventType.MISSED_MEDS]: 6,
+    [MedicalEventType.LAB_RESULT]: 7,
+    [MedicalEventType.OTHER]: 8,
+};
+
+const getTimelineSameDayPriority = (event: MedicalEvent): number => {
+    if (
+        event.id.startsWith('hbv-') ||
+        event.id.startsWith('hcv-') ||
+        event.id.startsWith('std-')
+    ) {
+        return 9;
+    }
+    return CORE_EVENT_PRIORITY[event.type] ?? 9;
+};
+
 
 const renderEventDetailForm = (type: MedicalEventType, details: Record<string, any>, handleDetailChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void, handleArvChange: (name: string, value: string) => void) => {
     switch (type) {
@@ -909,7 +932,9 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
             .sort((a, b) => {
                 const isoA = toLocalISOString(a.date) || a.date || '';
                 const isoB = toLocalISOString(b.date) || b.date || '';
-                return isoA.localeCompare(isoB);
+                const dateCmp = isoA.localeCompare(isoB);
+                if (dateCmp !== 0) return dateCmp;
+                return getTimelineSameDayPriority(a) - getTimelineSameDayPriority(b);
             })
             .map((evt) => ({
                 id: evt.id,
@@ -1126,7 +1151,14 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
         );
     }
     
-    const sortedHistory = [...combinedHistory].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    const sortedHistory = [...combinedHistory].sort((a, b) => {
+        const isoA = toLocalISOString(a.date) || a.date || '';
+        const isoB = toLocalISOString(b.date) || b.date || '';
+        const dateCmp = isoB.localeCompare(isoA);
+        if (dateCmp !== 0) return dateCmp;
+        // Same day: non-core virtual events higher (top), First Diag HIV lowest (bottom)
+        return getTimelineSameDayPriority(b) - getTimelineSameDayPriority(a);
+    });
     
     const latestTptEvent = patient.medicalHistory
         .filter(e => e.type === MedicalEventType.PROPHYLAXIS && e.details.TPT)

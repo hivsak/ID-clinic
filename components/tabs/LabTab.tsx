@@ -25,6 +25,7 @@ import {
   LabTextFieldKey,
   ParsedLabEntry,
   parseLabText,
+  stripNumericCommas,
 } from './labTextParser';
 
 interface LabTabProps {
@@ -556,7 +557,12 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
 
   const handleChangeImportEntryValue = (index: number, nextValue: string) => {
     setImportDraftEntries(prev =>
-      prev.map((item, idx) => (idx === index ? { ...item, value: nextValue } : item))
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        const normalized =
+          item.targetKey === 'cxr' ? nextValue : stripNumericCommas(nextValue);
+        return { ...item, value: normalized };
+      })
     );
   };
 
@@ -663,7 +669,11 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
     setNewDraft(prev => {
       const next: ColumnData = { ...prev, date: chosenDate };
       for (const item of chosen) {
-        (next as Record<string, any>)[item.targetKey] = item.value.trim();
+        const cleanVal =
+          item.targetKey === 'cxr'
+            ? item.value.trim()
+            : stripNumericCommas(item.value.trim());
+        (next as Record<string, any>)[item.targetKey] = cleanVal;
       }
       return next;
     });
@@ -722,7 +732,10 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
         }
         grouped.get(effDate)!.push({
           key: item.targetKey,
-          value: item.value.trim(),
+          value:
+            item.targetKey === 'cxr'
+              ? item.value.trim()
+              : stripNumericCommas(item.value.trim()),
           overwriteConflict: item.overwriteConflict,
           label: item.label,
         });
@@ -824,7 +837,11 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
 
     const incomingMap = new Map<LabTextFieldKey, string>();
     for (const item of chosen) {
-      incomingMap.set(item.targetKey, item.value.trim());
+      const cleanVal =
+        item.targetKey === 'cxr'
+          ? item.value.trim()
+          : stripNumericCommas(item.value.trim());
+      incomingMap.set(item.targetKey, cleanVal);
       if (extraKeys.has(item.targetKey)) {
         importedHasExtra = true;
       }

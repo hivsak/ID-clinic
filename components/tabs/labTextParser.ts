@@ -202,8 +202,9 @@ const FIELD_ORDER: LabTextFieldKey[] = [
 /** Remove quotes, dates, timestamps, reference ranges, and high/low flags while preserving values */
 const stripNoiseTokens = (raw: string): string => {
   let s = raw
-    // Normalize weird unicode spaces & quotes
+    // Normalize weird unicode spaces, quotes, and fullwidth commas
     .replace(/[\u00A0\u200B\uFEFF]/g, ' ')
+    .replace(/[，﹐]/g, ',')
     .replace(/[“”"'`]/g, ' ')
     // Remove Thai date + optional time
     .replace(
@@ -261,8 +262,16 @@ const isSkippableLine = (rawLine: string): boolean => {
   return false;
 };
 
+/** Remove thousands-separator commas between digits (e.g. "5,910,000" -> "5910000", "5, 910, 000" -> "5910000") */
+export const stripNumericCommas = (raw: string): string =>
+  raw
+    .replace(/(\d)(?:[,，﹐]\s+(?=\d{3}(?!\d))|[,，﹐]+(?=\d))/g, '$1');
+
+const UNSIGNED_NUMBER_PATTERN =
+  '(?:\\d+(?:,\\d{3})+|\\d{1,3}(?:,\\s+\\d{3})+|\\d+(?:,\\d+)+|\\d+)(?:\\.\\d+)?';
+
 const normalizeNumberString = (raw: string): string => {
-  const cleaned = raw.replace(/,/g, '').replace(/\s+/g, '').trim();
+  const cleaned = raw.replace(/[,，﹐]/g, '').replace(/\s+/g, '').trim();
   const match = cleaned.match(/^([<>]=?)?(-?\d+(?:\.\d+)?)$/);
   if (!match) return cleaned;
   const comp = match[1] || '';
@@ -278,7 +287,9 @@ const normalizeNumberString = (raw: string): string => {
 };
 
 const extractFirstNumeric = (rest: string): string | null => {
-  const match = rest.match(/([<>]=?\s*)?(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)/);
+  const match = rest.match(
+    new RegExp(`([<>]=?\\s*)?(-?${UNSIGNED_NUMBER_PATTERN})`)
+  );
   if (!match) return null;
   const comp = match[1] ? match[1].replace(/\s+/g, '') : '';
   return normalizeNumberString(`${comp}${match[2]}`);
@@ -307,14 +318,14 @@ const extractViralLoadValue = (rest: string): string | null => {
 
   // Comparator numeric value e.g. < 20, <13.2, > 10,000,000
   const compMatch = cleaned.match(
-    /([<>]=?)\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/
+    new RegExp(`([<>]=?)\\s*(${UNSIGNED_NUMBER_PATTERN})`)
   );
   if (compMatch) {
     return normalizeNumberString(`${compMatch[1]}${compMatch[2]}`);
   }
 
-  // Plain numeric value e.g. "0.00", 12,500, 1180000
-  const numMatch = cleaned.match(/(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/);
+  // Plain numeric value e.g. "0.00", 12,500, 5,910,000, 1180000
+  const numMatch = cleaned.match(new RegExp(`(${UNSIGNED_NUMBER_PATTERN})`));
   if (numMatch) {
     return normalizeNumberString(numMatch[1]);
   }
@@ -491,11 +502,12 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
         ) &&
         !/\blog\b(?!\s*10)/i.test(trimmedOriginal.split(/หมายเหตุ|remark|comment|note/i)[0])
       ) {
+        const lodSource = trimmedOriginal.replace(/[，﹐]/g, ',');
         const lodMatch =
-          trimmedOriginal.match(
+          lodSource.match(
             /(?:limit\s*of\s*detection|\blod\b|น้อยกว่า)\s*(?:\(\s*lod\s*\))?\s*([<>]=?\s*\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?)\s*cop(?:y|ies)\s*\/\s*ml/i
           ) ||
-          trimmedOriginal.match(
+          lodSource.match(
             /(<\s*\d+(?:,\d{3})*(?:\.\d+)?)\s*cop(?:y|ies)\s*\/\s*ml/i
           );
         if (lodMatch) {

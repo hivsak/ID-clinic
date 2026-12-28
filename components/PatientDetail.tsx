@@ -235,10 +235,20 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
                 </span>
                 {(() => {
                     const annualLabStatus = getAnnualHivVlStatus(patient);
+                    if (annualLabStatus.status === 'not_hiv') {
+                        return (
+                            <span
+                                className="inline-flex items-center px-3 py-1 text-xs font-medium rounded-full border bg-slate-100 text-slate-500 border-slate-200"
+                                title={annualLabStatus.tooltip}
+                            >
+                                {annualLabStatus.label}
+                            </span>
+                        );
+                    }
                     const badgeClass =
                         annualLabStatus.status === 'tested'
                             ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
-                            : annualLabStatus.status === 'overdue'
+                            : annualLabStatus.status === 'first_year' || annualLabStatus.status === 'overdue'
                                 ? 'bg-amber-100 text-amber-700 border-amber-200'
                                 : 'bg-red-100 text-red-700 border-red-200';
                     return (
@@ -247,21 +257,13 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
                             title={annualLabStatus.tooltip}
                         >
                             {annualLabStatus.status === 'tested' ? (
-                                <>
-                                    <CheckIcon className="h-3.5 w-3.5" />
-                                    พบตรวจ Lab ประจำปีแล้ว
-                                </>
-                            ) : annualLabStatus.status === 'overdue' ? (
-                                <>
-                                    <ExclamationIcon className="h-3.5 w-3.5" />
-                                    ยังไม่พบการตรวจ Lab ประจำปี
-                                </>
+                                <CheckIcon className="h-3.5 w-3.5" />
+                            ) : annualLabStatus.status === 'first_year' || annualLabStatus.status === 'overdue' ? (
+                                <ExclamationIcon className="h-3.5 w-3.5" />
                             ) : (
-                                <>
-                                    <XIcon className="h-3.5 w-3.5" />
-                                    ไม่พบการตรวจ Lab ประจำปี มากกว่า 1 ปี
-                                </>
+                                <XIcon className="h-3.5 w-3.5" />
                             )}
+                            {annualLabStatus.label}
                         </span>
                     );
                 })()}

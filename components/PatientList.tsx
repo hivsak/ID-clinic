@@ -345,13 +345,29 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                         </td>
                         <td className="px-6 py-4">{getStatusBadge(calculatedStatus)}</td>
                         <td className="px-4 py-4 text-center">
-                            {annualLabStatus.status === 'tested' ? (
+                            {annualLabStatus.status === 'not_hiv' ? (
+                                <span
+                                    className="text-xs text-slate-400 whitespace-nowrap"
+                                    title={annualLabStatus.tooltip}
+                                >
+                                    - ไม่มีข้อมูล
+                                </span>
+                            ) : annualLabStatus.status === 'tested' ? (
                                 <span
                                     className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200"
                                     title={annualLabStatus.tooltip}
                                     aria-label={annualLabStatus.tooltip}
                                 >
                                     <CheckIcon className="h-4 w-4" />
+                                </span>
+                            ) : annualLabStatus.status === 'first_year' ? (
+                                <span
+                                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold whitespace-nowrap"
+                                    title={annualLabStatus.tooltip}
+                                    aria-label={annualLabStatus.tooltip}
+                                >
+                                    <ExclamationIcon className="h-3.5 w-3.5 shrink-0" />
+                                    {annualLabStatus.label}
                                 </span>
                             ) : annualLabStatus.status === 'overdue' ? (
                                 <span

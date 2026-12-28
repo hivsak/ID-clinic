@@ -260,7 +260,7 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
                             {annualLabStatus.status === 'tested' ? (
                                 <CheckIcon className="h-3.5 w-3.5" />
                             ) : annualLabStatus.status === 'first_year' || annualLabStatus.status === 'overdue' ? (
-                                <ExclamationIcon className="h-3.5 w-3.5" />
+                                <ExclamationIcon className="h-4 w-4" />
                             ) : (
                                 <XIcon className="h-3.5 w-3.5" />
                             )}

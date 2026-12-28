@@ -14,6 +14,7 @@ export type LabTextFieldKey =
   | 'tst'
   | 'cr'
   | 'antiHbs'
+  | 'hba1c'
   | 'fbs'
   | 'alt'
   | 'chol'
@@ -160,6 +161,7 @@ const FIELD_LABELS: Record<LabTextFieldKey, string> = {
   tst: 'TST',
   cr: 'Cr',
   antiHbs: 'Anti-HBs',
+  hba1c: 'HbA1c (%)',
   fbs: 'FBS (mg/dL)',
   alt: 'ALT (U/L)',
   chol: 'Cholesterol (mg/dL)',
@@ -186,6 +188,7 @@ const FIELD_ORDER: LabTextFieldKey[] = [
   'tst',
   'cr',
   'antiHbs',
+  'hba1c',
   'fbs',
   'alt',
   'chol',
@@ -369,7 +372,7 @@ const splitCompactSegments = (rawLine: string): string[] => {
   // Replace comma separating two lab entries (comma followed by space or letter)
   // while keeping numeric thousands separators like 9,570 intact.
   const commaParts = rawLine
-    .split(/(?:;\s*|,\s+(?=[a-zA-Zก-ฮ%])|\s{2,}(?=(?:hb|hct|wbc|plt|neu|pmn|eos|eo|bas|ba|lym|mono|mcv|rdw|cd4|hiv|hbsag|anti[\s\-]*hcv|hcv|vdrl|rpr|tpha|cr|creatinine|fbs|fpg|alt|sgpt|chol|tc|tg|hdl|ldl)\b))/i)
+    .split(/(?:;\s*|,\s+(?=[a-zA-Zก-ฮ%])|\s{2,}(?=(?:hb\s*a1c|hba1c|a1c|hb|hct|wbc|plt|neu|pmn|eos|eo|bas|ba|lym|mono|mcv|rdw|cd4|hiv|hbsag|anti[\s\-]*hcv|hcv|vdrl|rpr|tpha|cr|creatinine|fbs|fpg|alt|sgpt|chol|tc|tg|hdl|ldl)\b))/i)
     .map((p) => p.trim())
     .filter(Boolean);
 
@@ -377,7 +380,7 @@ const splitCompactSegments = (rawLine: string): string[] => {
 
   // Also check space-separated inline pairs like "Hb 14.3 Hct 41.4 WBC 9,570 Plt 264,000"
   const inlineKeys =
-    /(?:^|\s+)(?=(?:hb|hgb|hemoglobin|hct|hematocrit|wbc|plt|platelet|neut|neu|pmn|eos|eo|baso|bas|ba|lymph|lym|mono|mcv|rdw|cd4|vl|cr|creatinine|fbs|fpg|alt|sgpt|chol|tc|tg|trig|hdl|ldl)\s*[:=\-]?\s*[<>]?\d)/gi;
+    /(?:^|\s+)(?=(?:hba1c|a1c|hb|hgb|hemoglobin|hct|hematocrit|wbc|plt|platelet|neut|neu|pmn|eos|eo|baso|bas|ba|lymph|lym|mono|mcv|rdw|cd4|vl|cr|creatinine|fbs|fpg|alt|sgpt|chol|tc|tg|trig|hdl|ldl)\s*[:=\-]?\s*[<>]?\d)/gi;
   const matches = Array.from(rawLine.matchAll(inlineKeys));
   if (matches.length >= 2) {
     // Only split if line doesn't look like a single "WBC Differential Neutrophil 76 %" or "Blood Sugar 86 mg/dL"
@@ -828,6 +831,25 @@ export const parseLabText = (rawText: string): ParsedLabTextResult => {
         const val = extractFirstNumeric(rest);
         if (val) {
           setField('cr', val, trimmedOriginal);
+          matchedAnyInLine = true;
+          continue;
+        }
+      }
+
+      // 14.5 HbA1c (check BEFORE FBS & CBC Hb! Handles "Hb A1c 6.7 % (4.8 - 5.9) ( High )")
+      if (
+        /^(?:h(?:a)?emoglobin\s*a1c|hb\s*a1c|glycated\s*h(?:a)?emoglobin|glycohemoglobin|a1c)\b/i.test(
+          seg
+        ) &&
+        !/(?:eag|estimated\s+average)/i.test(lower)
+      ) {
+        const rest = seg.replace(
+          /^(?:h(?:a)?emoglobin\s*a1c|hb\s*a1c|glycated\s*h(?:a)?emoglobin|glycohemoglobin|a1c)(?:\s*\([^)]*\))?\s*[:=\-]?\s*/i,
+          ''
+        );
+        const val = extractFirstNumeric(rest);
+        if (val) {
+          setField('hba1c', val, trimmedOriginal);
           matchedAnyInLine = true;
           continue;
         }

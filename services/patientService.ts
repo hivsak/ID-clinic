@@ -18,6 +18,20 @@ const ensurePatientsKeyPopulationColumn = async (): Promise<void> => {
     return ensureKeyPopulationColPromise;
 };
 
+let ensureLabHba1cColPromise: Promise<void> | null = null;
+const ensureLabHba1cColumn = async (): Promise<void> => {
+    if (!ensureLabHba1cColPromise) {
+        ensureLabHba1cColPromise = pool
+            .query(`ALTER TABLE public.lab_records ADD COLUMN IF NOT EXISTS hba1c VARCHAR(255);`)
+            .then(() => undefined)
+            .catch((err) => {
+                ensureLabHba1cColPromise = null;
+                console.warn('Could not ensure hba1c column:', err);
+            });
+    }
+    return ensureLabHba1cColPromise;
+};
+
 const groupBy = (arr: any[], key: string) => {
     return arr.reduce((acc, item) => {
         (acc[item[key]] = acc[item[key]] || []).push(item);
@@ -87,7 +101,7 @@ const mapMedicalEvent = (row: any): MedicalEvent => ({
 // --- API Functions ---
 
 export const getPatients = async (): Promise<Patient[]> => {
-    await ensurePatientsKeyPopulationColumn();
+    await Promise.all([ensurePatientsKeyPopulationColumn(), ensureLabHba1cColumn()]);
     const client = await pool.connect();
     try {
         // 1. Fetch Patients
@@ -196,6 +210,7 @@ export const getPatients = async (): Promise<Patient[]> => {
                     hivVl: r.viral_load,
                     drResistance: r.dr_resistance_profile,
                     cbc: r.cbc,
+                    hba1c: r.hba1c,
                     fbs: r.fbs,
                     cr: r.cr,
                     alt: r.alt,
@@ -227,7 +242,7 @@ export const getPatients = async (): Promise<Patient[]> => {
 
 export const getPatientById = async (id: number): Promise<Patient | null> => {
     try {
-        await ensurePatientsKeyPopulationColumn();
+        await Promise.all([ensurePatientsKeyPopulationColumn(), ensureLabHba1cColumn()]);
         // Reuse getPatients logic but filtered (or keep specific optimized query for single item)
         
         // 1. Fetch Patient Core
@@ -322,6 +337,7 @@ export const getPatientById = async (id: number): Promise<Patient | null> => {
                 hivVl: r.viral_load,
                 drResistance: r.dr_resistance_profile,
                 cbc: r.cbc,
+                hba1c: r.hba1c,
                 fbs: r.fbs,
                 cr: r.cr,
                 alt: r.alt,
@@ -398,7 +414,7 @@ export const createPatient = async (data: any): Promise<number> => {
 
 // Update patient and sync all sub-records
 export const updatePatient = async (patient: Patient): Promise<void> => {
-    await ensurePatientsKeyPopulationColumn();
+    await Promise.all([ensurePatientsKeyPopulationColumn(), ensureLabHba1cColumn()]);
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -513,11 +529,11 @@ export const updatePatient = async (patient: Patient): Promise<void> => {
             const recordId = item.id || `lab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
             await client.query(
                 `INSERT INTO public.lab_records (
-                    id, patient_id, date, cd4, cd4_percent, viral_load, dr_resistance_profile, cbc, fbs, cr, alt, chol, tg, hdl, ldl, hbsag, anti_hbs, anti_hcv, cxr, vdrl, tpha, crypto_ag, tst
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
+                    id, patient_id, date, cd4, cd4_percent, viral_load, dr_resistance_profile, cbc, hba1c, fbs, cr, alt, chol, tg, hdl, ldl, hbsag, anti_hbs, anti_hcv, cxr, vdrl, tpha, crypto_ag, tst
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
                 [
                     recordId, patient.id, item.date, item.cd4 || null, item.cd4Percent || null, item.hivVl || null, item.drResistance || null,
-                    item.cbc || null, item.fbs || null, item.cr || null, item.alt || null, item.chol || null, item.tg || null,
+                    item.cbc || null, item.hba1c || null, item.fbs || null, item.cr || null, item.alt || null, item.chol || null, item.tg || null,
                     item.hdl || null, item.ldl || null, item.hbsag || null, item.antiHbs || null, item.antiHcv || null,
                     item.cxr || null, item.vdrl || null, item.tpha || null, item.cryptoAg || null, item.tst || null
                 ]

@@ -13,6 +13,7 @@ async function setup() {
         viral_load TEXT,
         dr_resistance_profile TEXT,
         cbc TEXT,
+        hba1c VARCHAR(255),
         fbs VARCHAR(255),
         cr VARCHAR(255),
         alt VARCHAR(255),

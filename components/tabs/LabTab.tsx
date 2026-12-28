@@ -57,6 +57,7 @@ interface ColumnData {
   tpt: string;
   // Additional Lab records
   antiHbs: string;
+  hba1c: string;
   fbs: string;
   alt: string;
   chol: string;
@@ -106,6 +107,7 @@ const ROWS: RowDef[] = [
   // Additional lab fields from lab_records & HBV
   { key: 'hbvVl', label: 'HBV Viral Load', inputType: 'text', placeholder: 'HBV Viral Load', linkedLabel: 'HBV', isExtra: true },
   { key: 'antiHbs', label: 'Anti-HBs', inputType: 'select', options: ['Positive', 'Negative'], isExtra: true },
+  { key: 'hba1c', label: 'HbA1c (%)', inputType: 'text', placeholder: 'HbA1c (%)', isExtra: true },
   { key: 'fbs', label: 'FBS (mg/dL)', inputType: 'text', placeholder: 'FBS (mg/dL)', isExtra: true },
   { key: 'alt', label: 'ALT (U/L)', inputType: 'text', placeholder: 'ALT (U/L)', isExtra: true },
   { key: 'chol', label: 'Cholesterol (mg/dL)', inputType: 'text', placeholder: 'Cholesterol (mg/dL)', isExtra: true },
@@ -217,6 +219,15 @@ const getLabResultTone = (key: FieldKey, rawVal: string): LabTone => {
       if (parsed.num < 1.2) return 'favorable';
       return 'neutral';
     }
+    case 'hba1c': {
+      const parsed = parseNumericValue(trimmed);
+      if (!parsed) return 'neutral';
+      if (parsed.comparator === '<') return parsed.num <= 5.9 ? 'favorable' : 'neutral';
+      if (parsed.comparator === '>') return parsed.num >= 6.5 ? 'abnormal' : 'neutral';
+      if (parsed.num >= 6.5) return 'abnormal';
+      if (parsed.num <= 5.9) return 'favorable';
+      return 'neutral';
+    }
     case 'fbs': {
       const parsed = parseNumericValue(trimmed);
       if (!parsed) return 'neutral';
@@ -286,6 +297,7 @@ const createEmptyColumn = (date: string): ColumnData => ({
   npep: false,
   tpt: '',
   antiHbs: '',
+  hba1c: '',
   fbs: '',
   alt: '',
   chol: '',
@@ -446,6 +458,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
         npep: hasNpep,
         tpt: tptEvent ? toDisplayStr(tptEvent.details?.['สูตร TPT'] || 'ได้รับ TPT') : '',
         antiHbs: toDisplayStr(labRec?.antiHbs),
+        hba1c: toDisplayStr(labRec?.hba1c),
         fbs: toDisplayStr(labRec?.fbs),
         alt: toDisplayStr(labRec?.alt),
         chol: toDisplayStr(labRec?.chol),
@@ -1272,6 +1285,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
       hasValue(data.tst) ||
       hasValue(data.cr) ||
       hasValue(data.antiHbs) ||
+      hasValue(data.hba1c) ||
       hasValue(data.fbs) ||
       hasValue(data.alt) ||
       hasValue(data.chol) ||
@@ -1297,6 +1311,7 @@ export const LabTab: React.FC<LabTabProps> = ({ patient, onUpdatePatient }) => {
         tst: hasValue(data.tst) ? data.tst.trim() : undefined,
         cr: hasValue(data.cr) ? data.cr.trim() : undefined,
         antiHbs: hasValue(data.antiHbs) ? data.antiHbs.trim() : undefined,
+        hba1c: hasValue(data.hba1c) ? data.hba1c.trim() : undefined,
         fbs: hasValue(data.fbs) ? data.fbs.trim() : undefined,
         alt: hasValue(data.alt) ? data.alt.trim() : undefined,
         chol: hasValue(data.chol) ? data.chol.trim() : undefined,

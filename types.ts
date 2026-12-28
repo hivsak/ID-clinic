@@ -138,6 +138,7 @@ export interface LabRecord {
   hivVl?: string;
   drResistance?: string;
   cbc?: string;
+  hba1c?: string;
   fbs?: string;
   cr?: string;
   alt?: string;

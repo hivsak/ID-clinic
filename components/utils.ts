@@ -469,11 +469,16 @@ export const isKeyPopulationOptionDisabled = (
 
 // --- Annual HIV Viral Load Check Helpers ---
 
+export type AnnualHivVlStatusKind = 'tested' | 'overdue' | 'overdue_over_year';
+
 export interface AnnualHivVlStatus {
+    status: AnnualHivVlStatusKind;
     hasTested: boolean;
     isGoldCard: boolean;
     periodStart: string;
     periodEnd: string;
+    prevPeriodStart: string;
+    prevPeriodEnd: string;
     periodLabel: string;
     latestDate?: string;
     tooltip: string;
@@ -512,7 +517,14 @@ export const isGoldCardScheme = (healthcareScheme?: string | null): boolean => {
 export const getAnnualHivVlPeriod = (
     healthcareScheme?: string | null,
     now: Date = new Date()
-): { isGoldCard: boolean; periodStart: string; periodEnd: string; periodLabel: string } => {
+): {
+    isGoldCard: boolean;
+    periodStart: string;
+    periodEnd: string;
+    prevPeriodStart: string;
+    prevPeriodEnd: string;
+    periodLabel: string;
+} => {
     const todayIso = getThailandTodayISO(now);
     const [year, month] = todayIso.split('-').map(Number);
     const goldCard = isGoldCardScheme(healthcareScheme);
@@ -525,6 +537,8 @@ export const getAnnualHivVlPeriod = (
             isGoldCard: true,
             periodStart: `${startYear}-10-01`,
             periodEnd: `${endYear}-09-30`,
+            prevPeriodStart: `${startYear - 1}-10-01`,
+            prevPeriodEnd: `${endYear - 1}-09-30`,
             periodLabel: `ปีงบประมาณ ${endYear + 543}`,
         };
     }
@@ -534,6 +548,8 @@ export const getAnnualHivVlPeriod = (
         isGoldCard: false,
         periodStart: `${year}-01-01`,
         periodEnd: `${year}-12-31`,
+        prevPeriodStart: `${year - 1}-01-01`,
+        prevPeriodEnd: `${year - 1}-12-31`,
         periodLabel: `ปี ${year + 543}`,
     };
 };
@@ -542,35 +558,57 @@ export const getAnnualHivVlStatus = (
     patient: Pick<Patient, 'healthcareScheme' | 'medicalHistory'>,
     now: Date = new Date()
 ): AnnualHivVlStatus => {
-    const { isGoldCard, periodStart, periodEnd, periodLabel } = getAnnualHivVlPeriod(
-        patient.healthcareScheme,
-        now
-    );
+    const {
+        isGoldCard,
+        periodStart,
+        periodEnd,
+        prevPeriodStart,
+        prevPeriodEnd,
+        periodLabel,
+    } = getAnnualHivVlPeriod(patient.healthcareScheme, now);
 
-    const matchingDates = (patient.medicalHistory || [])
+    const allVlDates = (patient.medicalHistory || [])
         .filter(evt => {
             if (evt.type !== MedicalEventType.LAB_RESULT) return false;
             const vl = evt.details?.['Viral load'];
             if (vl === undefined || vl === null || String(vl).trim() === '') return false;
-            const isoDate = toLocalISOString(evt.date);
-            if (!isoDate) return false;
-            return isoDate >= periodStart && isoDate <= periodEnd;
+            return Boolean(toLocalISOString(evt.date));
         })
         .map(evt => toLocalISOString(evt.date))
         .sort((a, b) => b.localeCompare(a));
 
-    const latestDate = matchingDates[0];
-    const hasTested = matchingDates.length > 0;
+    const currentPeriodDates = allVlDates.filter(d => d >= periodStart && d <= periodEnd);
+    const prevPeriodDates = allVlDates.filter(d => d >= prevPeriodStart && d <= prevPeriodEnd);
+
+    const latestDate = allVlDates[0];
+    const hasTested = currentPeriodDates.length > 0;
+    const hasTestedPrevPeriod = prevPeriodDates.length > 0;
+    const status: AnnualHivVlStatusKind = hasTested
+        ? 'tested'
+        : hasTestedPrevPeriod
+            ? 'overdue'
+            : 'overdue_over_year';
+
     const rangeText = `${formatThaiDateBE(periodStart)} - ${formatThaiDateBE(periodEnd)}`;
-    const tooltip = hasTested
-        ? `พบตรวจ Lab ประจำปีแล้ว (${periodLabel}: ${rangeText}, ล่าสุด ${formatThaiDateBE(latestDate)})`
-        : `ยังไม่พบการตรวจ Lab ประจำปี (${periodLabel}: ${rangeText})`;
+    let tooltip: string;
+    if (status === 'tested') {
+        tooltip = `พบตรวจ Lab ประจำปีแล้ว (${periodLabel}: ${rangeText}, ล่าสุด ${formatThaiDateBE(currentPeriodDates[0])})`;
+    } else if (status === 'overdue') {
+        tooltip = `ยังไม่พบการตรวจ Lab ประจำปี (${periodLabel}: ${rangeText}, ตรวจครั้งล่าสุด ${formatThaiDateBE(prevPeriodDates[0])})`;
+    } else {
+        tooltip = latestDate
+            ? `ไม่พบการตรวจ Lab ประจำปี มากกว่า 1 ปี (${periodLabel}: ${rangeText}, ตรวจครั้งล่าสุด ${formatThaiDateBE(latestDate)})`
+            : `ไม่พบการตรวจ Lab ประจำปี มากกว่า 1 ปี (${periodLabel}: ${rangeText}, ยังไม่เคยมีผล HIV VL)`;
+    }
 
     return {
+        status,
         hasTested,
         isGoldCard,
         periodStart,
         periodEnd,
+        prevPeriodStart,
+        prevPeriodEnd,
         periodLabel,
         latestDate,
         tooltip,

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Patient, MedicalEvent } from '../types';
-import { ChevronLeftIcon, PrepPepIcon, ActivityIcon, BeakerIcon, CheckIcon, ExclamationIcon } from './icons';
+import { ChevronLeftIcon, PrepPepIcon, ActivityIcon, BeakerIcon, CheckIcon, ExclamationIcon, XIcon } from './icons';
 import { calculateAge, normalizeKeyPopulation, getAnnualHivVlStatus } from './utils';
 
 // Import tab components
@@ -235,24 +235,31 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
                 </span>
                 {(() => {
                     const annualLabStatus = getAnnualHivVlStatus(patient);
+                    const badgeClass =
+                        annualLabStatus.status === 'tested'
+                            ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                            : annualLabStatus.status === 'overdue'
+                                ? 'bg-amber-100 text-amber-700 border-amber-200'
+                                : 'bg-red-100 text-red-700 border-red-200';
                     return (
                         <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full border ${
-                                annualLabStatus.hasTested
-                                    ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
-                                    : 'bg-amber-100 text-amber-700 border-amber-200'
-                            }`}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full border ${badgeClass}`}
                             title={annualLabStatus.tooltip}
                         >
-                            {annualLabStatus.hasTested ? (
+                            {annualLabStatus.status === 'tested' ? (
                                 <>
                                     <CheckIcon className="h-3.5 w-3.5" />
                                     พบตรวจ Lab ประจำปีแล้ว
                                 </>
-                            ) : (
+                            ) : annualLabStatus.status === 'overdue' ? (
                                 <>
                                     <ExclamationIcon className="h-3.5 w-3.5" />
                                     ยังไม่พบการตรวจ Lab ประจำปี
+                                </>
+                            ) : (
+                                <>
+                                    <XIcon className="h-3.5 w-3.5" />
+                                    ไม่พบการตรวจ Lab ประจำปี มากกว่า 1 ปี
                                 </>
                             )}
                         </span>

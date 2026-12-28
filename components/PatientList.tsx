@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { Patient, PatientStatus, MedicalEventType } from '../types';
-import { PlusIcon, SearchIcon, ChevronLeftIcon, ChevronRightIcon, TrashIcon, CheckIcon, ExclamationIcon } from './icons';
+import { PlusIcon, SearchIcon, ChevronLeftIcon, ChevronRightIcon, TrashIcon, CheckIcon, ExclamationIcon, XIcon } from './icons';
 import { calculateAge, calculatePatientStatus, determineHbvStatus, determineHcvStatus, formatThaiDateShort, formatThaiPhoneNumber, getAnnualHivVlStatus } from './utils';
 import { DateInput } from './DateInput';
 import { SwapLabel } from './SwapLabel';
@@ -345,7 +345,7 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                         </td>
                         <td className="px-6 py-4">{getStatusBadge(calculatedStatus)}</td>
                         <td className="px-4 py-4 text-center">
-                            {annualLabStatus.hasTested ? (
+                            {annualLabStatus.status === 'tested' ? (
                                 <span
                                     className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200"
                                     title={annualLabStatus.tooltip}
@@ -353,13 +353,21 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                                 >
                                     <CheckIcon className="h-4 w-4" />
                                 </span>
-                            ) : (
+                            ) : annualLabStatus.status === 'overdue' ? (
                                 <span
                                     className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-100 text-amber-600 border border-amber-200"
                                     title={annualLabStatus.tooltip}
                                     aria-label={annualLabStatus.tooltip}
                                 >
                                     <ExclamationIcon className="h-4 w-4" />
+                                </span>
+                            ) : (
+                                <span
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-red-100 text-red-600 border border-red-200"
+                                    title={annualLabStatus.tooltip}
+                                    aria-label={annualLabStatus.tooltip}
+                                >
+                                    <XIcon className="h-4 w-4" />
                                 </span>
                             )}
                         </td>

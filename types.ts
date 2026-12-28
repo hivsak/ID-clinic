@@ -26,10 +26,16 @@ export interface MedicalEvent {
   details: Record<string, any>;
 }
 
+export type PregnancyCalculationMethod = 'LMP' | 'EDC' | 'ULTRASOUND' | 'ANC_RECORD';
+
 export interface PregnancyRecord {
   id: string;
   ga: string; // Gestational Age, e.g., "12+3"
   gaDate: string; // The date the GA was measured, ISO string
+  gravidity?: string; // e.g., "G1" - "G10"
+  calculationMethod?: PregnancyCalculationMethod;
+  referenceDate?: string; // LMP date, EDC date, or exam date (YYYY-MM-DD)
+  referenceGa?: string; // GA at exam date, e.g., "12+3" (ULTRASOUND / ANC_RECORD)
   endDate?: string;
   endReason?: string;
 }

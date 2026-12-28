@@ -32,6 +32,26 @@ const ensureLabHba1cColumn = async (): Promise<void> => {
     return ensureLabHba1cColPromise;
 };
 
+let ensurePregnancyExtraColsPromise: Promise<void> | null = null;
+const ensurePregnancyExtraColumns = async (): Promise<void> => {
+    if (!ensurePregnancyExtraColsPromise) {
+        ensurePregnancyExtraColsPromise = pool
+            .query(`
+                ALTER TABLE public.pregnancy_records
+                ADD COLUMN IF NOT EXISTS gravidity VARCHAR(10),
+                ADD COLUMN IF NOT EXISTS calculation_method VARCHAR(32),
+                ADD COLUMN IF NOT EXISTS reference_date DATE,
+                ADD COLUMN IF NOT EXISTS reference_ga VARCHAR(20);
+            `)
+            .then(() => undefined)
+            .catch((err) => {
+                ensurePregnancyExtraColsPromise = null;
+                console.warn('Could not ensure pregnancy extra columns:', err);
+            });
+    }
+    return ensurePregnancyExtraColsPromise;
+};
+
 const groupBy = (arr: any[], key: string) => {
     return arr.reduce((acc, item) => {
         (acc[item[key]] = acc[item[key]] || []).push(item);
@@ -101,7 +121,11 @@ const mapMedicalEvent = (row: any): MedicalEvent => ({
 // --- API Functions ---
 
 export const getPatients = async (): Promise<Patient[]> => {
-    await Promise.all([ensurePatientsKeyPopulationColumn(), ensureLabHba1cColumn()]);
+    await Promise.all([
+        ensurePatientsKeyPopulationColumn(),
+        ensureLabHba1cColumn(),
+        ensurePregnancyExtraColumns(),
+    ]);
     const client = await pool.connect();
     try {
         // 1. Fetch Patients
@@ -157,6 +181,10 @@ export const getPatients = async (): Promise<Patient[]> => {
                 id: r.id,
                 ga: r.ga,
                 gaDate: r.ga_date ? toLocalISOString(r.ga_date) : '',
+                gravidity: r.gravidity || undefined,
+                calculationMethod: r.calculation_method || undefined,
+                referenceDate: r.reference_date ? toLocalISOString(r.reference_date) : undefined,
+                referenceGa: r.reference_ga || undefined,
                 endDate: r.end_date ? toLocalISOString(r.end_date) : undefined,
                 endReason: r.end_reason
             }));
@@ -246,6 +274,11 @@ export const getPatientById = async (id: number): Promise<Patient | null> => {
         // Reuse getPatients logic but filtered (or keep specific optimized query for single item)
         
         // 1. Fetch Patient Core
+        await Promise.all([
+            ensurePatientsKeyPopulationColumn(),
+            ensureLabHba1cColumn(),
+            ensurePregnancyExtraColumns(),
+        ]);
         const patientRes = await pool.query('SELECT * FROM public.patients WHERE id = $1', [id]);
         if (patientRes.rows.length === 0) return null;
         
@@ -284,6 +317,10 @@ export const getPatientById = async (id: number): Promise<Patient | null> => {
             id: r.id,
             ga: r.ga,
             gaDate: r.ga_date ? toLocalISOString(r.ga_date) : '',
+            gravidity: r.gravidity || undefined,
+            calculationMethod: r.calculation_method || undefined,
+            referenceDate: r.reference_date ? toLocalISOString(r.reference_date) : undefined,
+            referenceGa: r.reference_ga || undefined,
             endDate: r.end_date ? toLocalISOString(r.end_date) : undefined,
             endReason: r.end_reason
         }));
@@ -414,7 +451,11 @@ export const createPatient = async (data: any): Promise<number> => {
 
 // Update patient and sync all sub-records
 export const updatePatient = async (patient: Patient): Promise<void> => {
-    await Promise.all([ensurePatientsKeyPopulationColumn(), ensureLabHba1cColumn()]);
+    await Promise.all([
+        ensurePatientsKeyPopulationColumn(),
+        ensureLabHba1cColumn(),
+        ensurePregnancyExtraColumns(),
+    ]);
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -464,8 +505,20 @@ export const updatePatient = async (patient: Patient): Promise<void> => {
         await client.query('DELETE FROM public.pregnancy_records WHERE patient_id = $1', [patient.id]);
         for (const preg of (patient.pregnancies || [])) {
             await client.query(
-                'INSERT INTO public.pregnancy_records (patient_id, ga, ga_date, end_date, end_reason) VALUES ($1, $2, $3, $4, $5)',
-                [patient.id, preg.ga, preg.gaDate, dateOrNull(preg.endDate), preg.endReason || null]
+                `INSERT INTO public.pregnancy_records
+                    (patient_id, ga, ga_date, gravidity, calculation_method, reference_date, reference_ga, end_date, end_reason)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+                [
+                    patient.id,
+                    preg.ga,
+                    preg.gaDate,
+                    preg.gravidity || null,
+                    preg.calculationMethod || null,
+                    dateOrNull(preg.referenceDate),
+                    preg.referenceGa || null,
+                    dateOrNull(preg.endDate),
+                    preg.endReason || null,
+                ]
             );
         }
 

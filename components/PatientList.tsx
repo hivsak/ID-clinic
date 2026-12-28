@@ -347,10 +347,11 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                         <td className="px-4 py-4 text-center">
                             {annualLabStatus.status === 'not_hiv' ? (
                                 <span
-                                    className="text-xs text-slate-400 whitespace-nowrap"
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[9px] font-bold leading-none tracking-tight"
                                     title={annualLabStatus.tooltip}
+                                    aria-label={annualLabStatus.tooltip}
                                 >
-                                    - ไม่มีข้อมูล
+                                    N/A
                                 </span>
                             ) : annualLabStatus.status === 'tested' ? (
                                 <span

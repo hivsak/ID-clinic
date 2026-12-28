@@ -238,10 +238,11 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
                     if (annualLabStatus.status === 'not_hiv') {
                         return (
                             <span
-                                className="inline-flex items-center px-3 py-1 text-xs font-medium rounded-full border bg-slate-100 text-slate-500 border-slate-200"
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-full border bg-slate-100 text-slate-500 border-slate-200 text-[9px] font-bold leading-none tracking-tight"
                                 title={annualLabStatus.tooltip}
+                                aria-label={annualLabStatus.tooltip}
                             >
-                                {annualLabStatus.label}
+                                N/A
                             </span>
                         );
                     }

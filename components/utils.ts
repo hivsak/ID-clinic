@@ -595,7 +595,7 @@ export const getAnnualHivVlStatus = (
             prevPeriodStart,
             prevPeriodEnd,
             periodLabel,
-            label: '- ไม่มีข้อมูล',
+            label: 'N/A',
             tooltip: 'ไม่มีข้อมูล (ยังไม่มีประวัติการวินิจฉัย HIV)',
         };
     }

@@ -466,3 +466,113 @@ export const isKeyPopulationOptionDisabled = (
 
     return hasGeneral || hasUnknown;
 };
+
+// --- Annual HIV Viral Load Check Helpers ---
+
+export interface AnnualHivVlStatus {
+    hasTested: boolean;
+    isGoldCard: boolean;
+    periodStart: string;
+    periodEnd: string;
+    periodLabel: string;
+    latestDate?: string;
+    tooltip: string;
+}
+
+export const getThailandTodayISO = (now: Date = new Date()): string => {
+    try {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Bangkok',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).formatToParts(now);
+        const y = parts.find(p => p.type === 'year')?.value;
+        const m = parts.find(p => p.type === 'month')?.value;
+        const d = parts.find(p => p.type === 'day')?.value;
+        if (y && m && d) return `${y}-${m}-${d}`;
+    } catch {
+        // Fallback to browser local date if Intl timezone formatting fails
+    }
+    return toLocalISOString(now);
+};
+
+export const isGoldCardScheme = (healthcareScheme?: string | null): boolean => {
+    if (!healthcareScheme) return false;
+    const normalized = healthcareScheme.trim().toLowerCase();
+    if (!normalized) return false;
+    return (
+        normalized.includes('บัตรทอง') ||
+        normalized.includes('หลักประกันสุขภาพแห่งชาติ') ||
+        normalized.includes('สปสช') ||
+        /\b(?:uc|ucs|nhso)\b/.test(normalized)
+    );
+};
+
+export const getAnnualHivVlPeriod = (
+    healthcareScheme?: string | null,
+    now: Date = new Date()
+): { isGoldCard: boolean; periodStart: string; periodEnd: string; periodLabel: string } => {
+    const todayIso = getThailandTodayISO(now);
+    const [year, month] = todayIso.split('-').map(Number);
+    const goldCard = isGoldCardScheme(healthcareScheme);
+
+    if (goldCard) {
+        // Thai fiscal year: 1 Oct - 30 Sep
+        const startYear = month >= 10 ? year : year - 1;
+        const endYear = startYear + 1;
+        return {
+            isGoldCard: true,
+            periodStart: `${startYear}-10-01`,
+            periodEnd: `${endYear}-09-30`,
+            periodLabel: `ปีงบประมาณ ${endYear + 543}`,
+        };
+    }
+
+    // Other schemes: calendar year 1 Jan - 31 Dec
+    return {
+        isGoldCard: false,
+        periodStart: `${year}-01-01`,
+        periodEnd: `${year}-12-31`,
+        periodLabel: `ปี ${year + 543}`,
+    };
+};
+
+export const getAnnualHivVlStatus = (
+    patient: Pick<Patient, 'healthcareScheme' | 'medicalHistory'>,
+    now: Date = new Date()
+): AnnualHivVlStatus => {
+    const { isGoldCard, periodStart, periodEnd, periodLabel } = getAnnualHivVlPeriod(
+        patient.healthcareScheme,
+        now
+    );
+
+    const matchingDates = (patient.medicalHistory || [])
+        .filter(evt => {
+            if (evt.type !== MedicalEventType.LAB_RESULT) return false;
+            const vl = evt.details?.['Viral load'];
+            if (vl === undefined || vl === null || String(vl).trim() === '') return false;
+            const isoDate = toLocalISOString(evt.date);
+            if (!isoDate) return false;
+            return isoDate >= periodStart && isoDate <= periodEnd;
+        })
+        .map(evt => toLocalISOString(evt.date))
+        .sort((a, b) => b.localeCompare(a));
+
+    const latestDate = matchingDates[0];
+    const hasTested = matchingDates.length > 0;
+    const rangeText = `${formatThaiDateBE(periodStart)} - ${formatThaiDateBE(periodEnd)}`;
+    const tooltip = hasTested
+        ? `พบตรวจ Lab ประจำปีแล้ว (${periodLabel}: ${rangeText}, ล่าสุด ${formatThaiDateBE(latestDate)})`
+        : `ยังไม่พบการตรวจ Lab ประจำปี (${periodLabel}: ${rangeText})`;
+
+    return {
+        hasTested,
+        isGoldCard,
+        periodStart,
+        periodEnd,
+        periodLabel,
+        latestDate,
+        tooltip,
+    };
+};

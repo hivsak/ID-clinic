@@ -1,8 +1,8 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { Patient, PatientStatus, MedicalEventType } from '../types';
-import { PlusIcon, SearchIcon, ChevronLeftIcon, ChevronRightIcon, TrashIcon } from './icons';
-import { calculateAge, calculatePatientStatus, determineHbvStatus, determineHcvStatus, formatThaiDateShort, formatThaiPhoneNumber } from './utils';
+import { PlusIcon, SearchIcon, ChevronLeftIcon, ChevronRightIcon, TrashIcon, CheckIcon, ExclamationIcon } from './icons';
+import { calculateAge, calculatePatientStatus, determineHbvStatus, determineHcvStatus, formatThaiDateShort, formatThaiPhoneNumber, getAnnualHivVlStatus } from './utils';
 import { DateInput } from './DateInput';
 import { SwapLabel } from './SwapLabel';
 
@@ -316,6 +316,7 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                 <th scope="col" className="px-6 py-4">สิทธิ์การรักษา</th>
                 <th scope="col" className="px-6 py-4">วันนัดหมาย</th>
                 <th scope="col" className="px-6 py-4">สถานะ</th>
+                <th scope="col" className="px-4 py-4 text-center whitespace-nowrap">Labประจำปี</th>
                 <th scope="col" className="px-6 py-4 text-center">Action</th>
               </tr>
             </thead>
@@ -323,6 +324,7 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
               {paginatedPatients.length > 0 ? paginatedPatients.map((patient, index) => {
                 // Use strictly calculated status
                 const calculatedStatus = calculatePatientStatus(patient);
+                const annualLabStatus = getAnnualHivVlStatus(patient);
                 return (
                     <tr 
                         key={patient.id} 
@@ -342,6 +344,25 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                             ) : '-'}
                         </td>
                         <td className="px-6 py-4">{getStatusBadge(calculatedStatus)}</td>
+                        <td className="px-4 py-4 text-center">
+                            {annualLabStatus.hasTested ? (
+                                <span
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200"
+                                    title={annualLabStatus.tooltip}
+                                    aria-label={annualLabStatus.tooltip}
+                                >
+                                    <CheckIcon className="h-4 w-4" />
+                                </span>
+                            ) : (
+                                <span
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-100 text-amber-600 border border-amber-200"
+                                    title={annualLabStatus.tooltip}
+                                    aria-label={annualLabStatus.tooltip}
+                                >
+                                    <ExclamationIcon className="h-4 w-4" />
+                                </span>
+                            )}
+                        </td>
                         <td className="px-6 py-4 text-center">
                             <div className="flex items-center justify-center space-x-3">
                                 <button onClick={() => onSelectPatient(patient.id)} className="font-semibold text-emerald-600 hover:text-emerald-800 transition-all hover:scale-105 active:scale-95">
@@ -365,7 +386,7 @@ export const PatientList: React.FC<PatientListProps> = ({ patients, onSelectPati
                 );
               }) : (
                   <tr>
-                      <td colSpan={8} className="px-6 py-16 text-center text-slate-400 bg-slate-50/30">
+                      <td colSpan={9} className="px-6 py-16 text-center text-slate-400 bg-slate-50/30">
                           <div className="flex flex-col items-center justify-center animate-pulse">
                               <SearchIcon className="h-10 w-10 text-slate-300 mb-2" />
                               <p>ไม่พบข้อมูลผู้ป่วยที่ตรงกับเงื่อนไข</p>

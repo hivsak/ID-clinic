@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Patient, MedicalEvent } from '../types';
-import { ChevronLeftIcon, PrepPepIcon, ActivityIcon, BeakerIcon } from './icons';
-import { calculateAge, normalizeKeyPopulation } from './utils';
+import { ChevronLeftIcon, PrepPepIcon, ActivityIcon, BeakerIcon, CheckIcon, ExclamationIcon } from './icons';
+import { calculateAge, normalizeKeyPopulation, getAnnualHivVlStatus } from './utils';
 
 // Import tab components
 import { GeneralInfoTab } from './tabs/GeneralInfoTab';
@@ -233,6 +233,31 @@ export const PatientDetail: React.FC<PatientDetailProps> = ({ patient, onBack, o
                 <span className={`px-3 py-1 text-xs font-bold rounded-full ${patient.sex === 'ชาย' ? 'bg-indigo-100 text-indigo-700' : 'bg-pink-100 text-pink-700'}`}>
                     {patient.sex || '-'}
                 </span>
+                {(() => {
+                    const annualLabStatus = getAnnualHivVlStatus(patient);
+                    return (
+                        <span
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full border ${
+                                annualLabStatus.hasTested
+                                    ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                                    : 'bg-amber-100 text-amber-700 border-amber-200'
+                            }`}
+                            title={annualLabStatus.tooltip}
+                        >
+                            {annualLabStatus.hasTested ? (
+                                <>
+                                    <CheckIcon className="h-3.5 w-3.5" />
+                                    พบตรวจ Lab ประจำปีแล้ว
+                                </>
+                            ) : (
+                                <>
+                                    <ExclamationIcon className="h-3.5 w-3.5" />
+                                    ยังไม่พบการตรวจ Lab ประจำปี
+                                </>
+                            )}
+                        </span>
+                    );
+                })()}
             </div>
             <div className="flex items-center gap-x-6 text-sm text-slate-500 mt-2 font-medium">
                 <span className="flex items-center"><span className="w-2 h-2 rounded-full bg-slate-300 mr-2"></span>HN: {patient.hn}</span>

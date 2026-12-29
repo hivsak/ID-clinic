@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Patient, MedicalEventType } from '../types';
-import { determineHbvStatus, determineHcvStatus, formatThaiDateBE } from './utils';
+import { determineHbvStatus, determineHcvStatus, formatThaiDateBE, getThailandTodayISO } from './utils';
 import { SearchIcon, ChevronDownIcon, ChevronLeftIcon } from './icons';
 import { DateInput } from './DateInput';
 import { useUiThemePreference } from '../services/uiPreference';
@@ -1282,6 +1282,33 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
 
     const clearFilter = () => { setStartDate(''); setEndDate(''); setActiveGroup(null); };
 
+    const { currentYearStartIso, oneYearAgoIso, todayIso } = useMemo(() => {
+        const today = getThailandTodayISO();
+        const [y, m, d] = today.split('-').map(Number);
+        const maxDayPrevYear = new Date(y - 1, m, 0).getDate();
+        const prevYearDate = `${y - 1}-${String(m).padStart(2, '0')}-${String(Math.min(d, maxDayPrevYear)).padStart(2, '0')}`;
+        return {
+            currentYearStartIso: `${y}-01-01`,
+            oneYearAgoIso: prevYearDate,
+            todayIso: today,
+        };
+    }, []);
+
+    const isCurrentYearActive = startDate === currentYearStartIso && endDate === todayIso;
+    const isPastOneYearActive = startDate === oneYearAgoIso && endDate === todayIso;
+
+    const handleSelectCurrentYear = () => {
+        setStartDate(currentYearStartIso);
+        setEndDate(todayIso);
+        setActiveGroup(null);
+    };
+
+    const handleSelectPastOneYear = () => {
+        setStartDate(oneYearAgoIso);
+        setEndDate(todayIso);
+        setActiveGroup(null);
+    };
+
     const avg = {
         total: stats.earlyArt.validCount > 0 ? (stats.earlyArt.totalDays / stats.earlyArt.validCount).toFixed(1) : '-',
         early: stats.earlyArt.groups.early.length > 0 ? (stats.earlyArt.sums.earlyDays / stats.earlyArt.groups.early.length).toFixed(1) : '-',
@@ -1349,7 +1376,31 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                     <h1 className="text-2xl font-bold text-gray-800">รายงานสรุป (Clinic Reports)</h1>
                     <p className="text-gray-500">{startDate || endDate ? `ข้อมูลวินิจฉัยระหว่างวันที่ ${startDate || '...'} ถึง ${endDate || '...'}` : 'ข้อมูลทั้งหมด (Cumulative)'}</p>
                 </div>
-                <div className="bg-white p-3 rounded-lg shadow-sm border border-gray-200 w-full md:w-auto">
+                <div className="bg-white p-3 rounded-lg shadow-sm border border-gray-200 w-full md:w-auto space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleSelectCurrentYear}
+                            className={`px-3 py-1 text-xs font-semibold rounded-md border transition-colors ${
+                                isCurrentYearActive
+                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300'
+                            }`}
+                        >
+                            ปีปัจจุบัน
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleSelectPastOneYear}
+                            className={`px-3 py-1 text-xs font-semibold rounded-md border transition-colors ${
+                                isPastOneYearActive
+                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300'
+                            }`}
+                        >
+                            ย้อนหลัง 1 ปี
+                        </button>
+                    </div>
                      <div className="flex flex-row gap-2 items-end">
                         <div className="flex-1 min-w-0"><label className="block text-xs font-medium text-gray-500 mb-1 truncate">จากวันวินิจฉัย</label><DateInput value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
                         <div className="flex-1 min-w-0"><label className="block text-xs font-medium text-gray-500 mb-1 truncate">ถึงวันวินิจฉัย</label><DateInput value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>

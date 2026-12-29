@@ -1955,7 +1955,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                         <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
                             <div>
                                 <h4 className="font-semibold text-slate-800">ข้อความประวัติการรักษา (UTF-8)</h4>
-                                <p className="text-xs text-slate-500">ตรวจสอบข้อความหรือกด Ctrl+C / Cmd+C เพื่อคัดลอกด้วยตนเอง</p>
+                                <p className="text-xs text-slate-500">คัดลอกเมื่อตั้งค่าแป้นพิมพ์ภาษาไทย และวางในโปรแกรมตอนแป้นพิมพ์ภาษาไทย</p>
                             </div>
                             <button
                                 type="button"

@@ -5,7 +5,7 @@ import html2canvas from 'html2canvas';
 import { Patient, MedicalEvent, MedicalEventType } from '../../types';
 import { 
     ArtChangeIcon, MissedMedsIcon, InfectionIcon, ArtStartIcon, DiagnosisIcon, 
-    ProphylaxisIcon, LabResultIcon, OtherIcon, PlusIcon, EditIcon, TrashIcon, DownloadIcon, PrinterIcon
+    ProphylaxisIcon, LabResultIcon, OtherIcon, PlusIcon, EditIcon, TrashIcon, DownloadIcon, PrinterIcon, CopyIcon, CheckIcon
 } from '../icons';
 import {
     inputClass,
@@ -788,6 +788,8 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
     const [isDiagnosing, setIsDiagnosing] = useState(false);
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [pdfFeedback, setPdfFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+    const [copiedTimeline, setCopiedTimeline] = useState(false);
+    const copyTimeoutRef = useRef<number | null>(null);
     const [fontReadyTick, setFontReadyTick] = useState(0);
     const pdfPagesContainerRef = useRef<HTMLDivElement>(null);
     const measurePage1HeaderRef = useRef<HTMLDivElement>(null);
@@ -1317,6 +1319,109 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
         window.print();
     };
 
+    useEffect(() => {
+        return () => {
+            if (copyTimeoutRef.current !== null) {
+                window.clearTimeout(copyTimeoutRef.current);
+            }
+        };
+    }, []);
+
+    const buildTimelinePlainText = () => {
+        const lastCd4Text = lastCd4
+            ? `${lastCd4.value}${lastCd4.percent ? ` (${lastCd4.percent}%)` : ''} [${formatThaiDateBE(lastCd4.date)}]`
+            : '-';
+        const lastVlText = lastHivVl
+            ? `${lastHivVl.value} [${formatThaiDateBE(lastHivVl.date)}]`
+            : '-';
+
+        const headerLines = [
+            'สรุปประวัติการรักษาผู้ป่วย (HIV Treatment Summary)',
+            `วันที่: ${printDateText}`,
+            '',
+            `ชื่อ-สกุล: ${patientFullName}`,
+            `HN: ${patient.hn || '-'} | เลขบัตรประชาชน: ${patientCidFormatted} | NAP ID: ${patient.napId || '-'}`,
+            `เพศ / อายุ: ${patientSexAndAge} | วันเกิด: ${patientDobFormatted}`,
+            `เบอร์โทรศัพท์: ${patientPhoneFormatted} | สิทธิการรักษา: ${patient.healthcareScheme || '-'}`,
+            `วันนัดถัดไป / สถานะ: ${patientNextApptFormatted} (${patientStatus})`,
+            `โรคประจำตัว: ${patientUnderlyingText}`,
+            '',
+            'ข้อมูลสำคัญทางคลินิก',
+            `- ทราบผลตรวจครั้งแรก: ${firstDiagnosisDate}`,
+            `- เริ่มยา ARV ครั้งแรก: ${firstArvDate}`,
+            `- สูตรยา ARV ปัจจุบัน: ${currentArv}`,
+            `- Last CD4: ${lastCd4Text}`,
+            `- Last HIV VL: ${lastVlText}`,
+            `- TPT: ${tptSummaryText}`,
+            '',
+            'ประวัติการรักษา (เรียงตามวันที่)',
+        ];
+
+        const timelineLines =
+            chronologicalSummaryRows.length > 0
+                ? chronologicalSummaryRows.flatMap((row) => {
+                      const detail = (row.summary || '').trim();
+                      if (detail && detail !== '-') {
+                          return [`${row.dateText} - ${row.title}`, `  ${detail}`];
+                      }
+                      return [`${row.dateText} - ${row.title}`];
+                  })
+                : ['- ไม่มีข้อมูลประวัติการรักษา'];
+
+        return [...headerLines, ...timelineLines].join('\n');
+    };
+
+    const handleCopyTimelineText = async () => {
+        const text = buildTimelinePlainText();
+        let copied = false;
+
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+                copied = true;
+            }
+        } catch {
+            copied = false;
+        }
+
+        if (!copied) {
+            try {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.setAttribute('readonly', '');
+                textarea.style.position = 'fixed';
+                textarea.style.left = '-9999px';
+                textarea.style.top = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                copied = document.execCommand('copy');
+                document.body.removeChild(textarea);
+            } catch {
+                copied = false;
+            }
+        }
+
+        if (copied) {
+            setCopiedTimeline(true);
+            setPdfFeedback({
+                type: 'success',
+                message: 'คัดลอกประวัติการรักษาเป็นข้อความเรียบร้อยแล้ว',
+            });
+            if (copyTimeoutRef.current !== null) {
+                window.clearTimeout(copyTimeoutRef.current);
+            }
+            copyTimeoutRef.current = window.setTimeout(() => {
+                setCopiedTimeline(false);
+                copyTimeoutRef.current = null;
+            }, 2000);
+        } else {
+            setPdfFeedback({
+                type: 'error',
+                message: 'ไม่สามารถคัดลอกข้อความได้ กรุณาลองใหม่อีกครั้ง',
+            });
+        }
+    };
+
     const renderPrintTopSection = (pageIdx: number, totalPages: number, includeSnapshot: boolean) => (
         <>
             {/* Document Header */}
@@ -1612,6 +1717,23 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                             >
                                 <PrinterIcon className="w-3.5 h-3.5" />
                                 <span>พิมพ์</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleCopyTimelineText}
+                                title={copiedTimeline ? 'คัดลอกแล้ว' : 'คัดลอกประวัติการรักษาเป็นข้อความ'}
+                                aria-label={copiedTimeline ? 'คัดลอกแล้ว' : 'คัดลอกประวัติการรักษาเป็นข้อความ'}
+                                className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors ${
+                                    copiedTimeline
+                                        ? 'text-emerald-700 bg-emerald-100 border-emerald-400'
+                                        : 'text-[#0E9A6A] bg-emerald-50 border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400'
+                                }`}
+                            >
+                                {copiedTimeline ? (
+                                    <CheckIcon className="w-4 h-4" />
+                                ) : (
+                                    <CopyIcon className="w-4 h-4" />
+                                )}
                             </button>
                         </div>
                      </div>

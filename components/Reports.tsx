@@ -482,7 +482,7 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
         : '50%';
 
     return (
-         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 h-full flex flex-col">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
                 <h3 className="text-lg font-bold text-gray-800">แนวโน้มรายเดือน (Monthly Trends)</h3>
                 {years.length > 0 && (
@@ -506,7 +506,7 @@ const GeneralTrendChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
                     );
                 })}
             </div>
-            <div className="neu-chart-well relative w-full overflow-visible">
+            <div className="neu-chart-well relative w-full overflow-visible mt-auto">
                 {hoveredMonth !== null && focusedSeries && (
                     <div
                         className="line-chart-callout absolute z-20 pointer-events-none transition-all duration-150"
@@ -801,7 +801,7 @@ const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
         : '50%';
 
     return (
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 h-full flex flex-col">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
                 <h3 className="text-lg font-bold text-gray-800">แนวโน้มโรคติดต่อทางเพศสัมพันธ์ (STD Trend)</h3>
                 {years.length > 0 && (
@@ -834,8 +834,8 @@ const StdLineChart: React.FC<{ patients: Patient[] }> = ({ patients }) => {
                 </div>
             )}
 
-            {allFoundDiseases.length === 0 ? <div className="h-64 flex items-center justify-center text-gray-400 italic bg-gray-50 rounded-xl border border-dashed">ไม่มีข้อมูล STD ในฐานข้อมูล</div> : (
-                <div className="neu-chart-well relative overflow-visible">
+            {allFoundDiseases.length === 0 ? <div className="h-64 flex items-center justify-center text-gray-400 italic bg-gray-50 rounded-xl border border-dashed mt-auto">ไม่มีข้อมูล STD ในฐานข้อมูล</div> : (
+                <div className="neu-chart-well relative overflow-visible mt-auto">
                     {hoveredMonth !== null && focusedDisease && (
                         <div
                             className="line-chart-callout absolute z-20 pointer-events-none transition-all duration-150"
@@ -1487,7 +1487,10 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                 </div>
             </div>
 
-            <GeneralTrendChart patients={patients} />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <GeneralTrendChart patients={patients} />
+                <StdLineChart patients={patients} />
+            </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
@@ -1563,8 +1566,6 @@ export const Reports: React.FC<ReportsProps> = ({ patients }) => {
                     />
                 </div>
             </div>
-
-            <StdLineChart patients={patients} />
         </div>
     );
 };

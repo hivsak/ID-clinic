@@ -789,7 +789,10 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [pdfFeedback, setPdfFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
     const [copiedTimeline, setCopiedTimeline] = useState(false);
+    const [copyPreviewOpen, setCopyPreviewOpen] = useState(false);
+    const [copyPreviewText, setCopyPreviewText] = useState('');
     const copyTimeoutRef = useRef<number | null>(null);
+    const copyPreviewTextareaRef = useRef<HTMLTextAreaElement>(null);
     const [fontReadyTick, setFontReadyTick] = useState(0);
     const pdfPagesContainerRef = useRef<HTMLDivElement>(null);
     const measurePage1HeaderRef = useRef<HTMLDivElement>(null);
@@ -1360,7 +1363,7 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
         const timelineLines =
             chronologicalSummaryRows.length > 0
                 ? chronologicalSummaryRows.flatMap((row) => {
-                      const detail = (row.summary || '').trim();
+                      const detail = (row.summary || '').replace(/\s*•\s*/g, ' | ').trim();
                       if (detail && detail !== '-') {
                           return [`${row.dateText} - ${row.title}`, `  ${detail}`];
                       }
@@ -1371,35 +1374,92 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
         return [...headerLines, ...timelineLines].join('\n');
     };
 
-    const handleCopyTimelineText = async () => {
-        const text = buildTimelinePlainText();
-        let copied = false;
+    const escapeHtmlText = (value: string) =>
+        value
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
 
+    const copyUtf8TextToClipboard = async (text: string, sourceTextarea?: HTMLTextAreaElement | null): Promise<boolean> => {
+        const normalizedText = text.replace(/\r\n/g, '\n');
+        const htmlPayload = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><pre style="font-family: Sarabun, sans-serif; white-space: pre-wrap;">${escapeHtmlText(normalizedText)}</pre></body></html>`;
+
+        // 1. Try ClipboardItem with explicit UTF-8 plain text + HTML
         try {
-            if (navigator.clipboard && window.isSecureContext) {
-                await navigator.clipboard.writeText(text);
-                copied = true;
+            if (
+                navigator.clipboard &&
+                typeof navigator.clipboard.write === 'function' &&
+                typeof ClipboardItem !== 'undefined' &&
+                window.isSecureContext
+            ) {
+                const item = new ClipboardItem({
+                    'text/plain': new Blob([normalizedText], { type: 'text/plain;charset=utf-8' }),
+                    'text/html': new Blob([htmlPayload], { type: 'text/html;charset=utf-8' }),
+                });
+                await navigator.clipboard.write([item]);
+                return true;
             }
         } catch {
-            copied = false;
+            // Fall through to writeText
         }
 
-        if (!copied) {
-            try {
-                const textarea = document.createElement('textarea');
-                textarea.value = text;
-                textarea.setAttribute('readonly', '');
-                textarea.style.position = 'fixed';
-                textarea.style.left = '-9999px';
-                textarea.style.top = '0';
-                document.body.appendChild(textarea);
-                textarea.select();
-                copied = document.execCommand('copy');
-                document.body.removeChild(textarea);
-            } catch {
-                copied = false;
+        // 2. Try standard writeText (UTF-16/UTF-8)
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
+                await navigator.clipboard.writeText(normalizedText);
+                return true;
+            }
+        } catch {
+            // Fall through to execCommand fallback
+        }
+
+        // 3. Fallback: execCommand('copy') with explicit copy event UTF-8 payloads
+        let tempTextarea: HTMLTextAreaElement | null = null;
+        const onCopy = (e: ClipboardEvent) => {
+            if (e.clipboardData) {
+                e.clipboardData.setData('text/plain', normalizedText);
+                e.clipboardData.setData('text/html', htmlPayload);
+                e.preventDefault();
+            }
+        };
+
+        try {
+            document.addEventListener('copy', onCopy, true);
+            const target = sourceTextarea ?? (() => {
+                tempTextarea = document.createElement('textarea');
+                tempTextarea.value = normalizedText;
+                tempTextarea.lang = 'th';
+                tempTextarea.dir = 'ltr';
+                tempTextarea.style.position = 'fixed';
+                tempTextarea.style.top = '0';
+                tempTextarea.style.left = '0';
+                tempTextarea.style.width = '1px';
+                tempTextarea.style.height = '1px';
+                tempTextarea.style.opacity = '0.01';
+                tempTextarea.style.pointerEvents = 'none';
+                document.body.appendChild(tempTextarea);
+                return tempTextarea;
+            })();
+
+            target.focus();
+            target.select();
+            target.setSelectionRange(0, normalizedText.length);
+            return document.execCommand('copy');
+        } catch {
+            return false;
+        } finally {
+            document.removeEventListener('copy', onCopy, true);
+            if (tempTextarea && tempTextarea.parentNode) {
+                tempTextarea.parentNode.removeChild(tempTextarea);
             }
         }
+    };
+
+    const handleCopyTimelineText = async () => {
+        const text = buildTimelinePlainText();
+        setCopyPreviewText(text);
+        const copied = await copyUtf8TextToClipboard(text);
 
         if (copied) {
             setCopiedTimeline(true);
@@ -1415,10 +1475,33 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                 copyTimeoutRef.current = null;
             }, 2000);
         } else {
+            setCopyPreviewOpen(true);
             setPdfFeedback({
                 type: 'error',
-                message: 'ไม่สามารถคัดลอกข้อความได้ กรุณาลองใหม่อีกครั้ง',
+                message: 'ไม่สามารถคัดลอกอัตโนมัติได้ กรุณากด Ctrl+C / Cmd+C จากหน้าต่างข้อความ',
             });
+        }
+    };
+
+    const handleCopyFromModal = async () => {
+        const text = copyPreviewText || buildTimelinePlainText();
+        const copied = await copyUtf8TextToClipboard(text, copyPreviewTextareaRef.current);
+        if (copied) {
+            setCopiedTimeline(true);
+            setPdfFeedback({
+                type: 'success',
+                message: 'คัดลอกประวัติการรักษาเป็นข้อความเรียบร้อยแล้ว',
+            });
+            if (copyTimeoutRef.current !== null) {
+                window.clearTimeout(copyTimeoutRef.current);
+            }
+            copyTimeoutRef.current = window.setTimeout(() => {
+                setCopiedTimeline(false);
+                copyTimeoutRef.current = null;
+            }, 2000);
+        } else if (copyPreviewTextareaRef.current) {
+            copyPreviewTextareaRef.current.focus();
+            copyPreviewTextareaRef.current.select();
         }
     };
 
@@ -1747,13 +1830,24 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                             }`}
                         >
                             <span>{pdfFeedback.message}</span>
-                            <button
-                                type="button"
-                                onClick={() => setPdfFeedback(null)}
-                                className="font-semibold hover:underline shrink-0"
-                            >
-                                ปิด
-                            </button>
+                            <div className="flex items-center gap-3 shrink-0">
+                                {copyPreviewText && pdfFeedback.message.includes('คัดลอก') && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setCopyPreviewOpen(true)}
+                                        className="font-semibold underline hover:opacity-80"
+                                    >
+                                        ดูข้อความ / คัดลอกเอง
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setPdfFeedback(null)}
+                                    className="font-semibold hover:underline shrink-0"
+                                >
+                                    ปิด
+                                </button>
+                            </div>
                         </div>
                      )}
 
@@ -1848,6 +1942,61 @@ export const HivTreatmentTab: React.FC<HivTreatmentTabProps> = ({ patient, onSav
                     </tbody>
                 </table>
             </div>
+
+            {copyPreviewOpen && (
+                <div
+                    className="fixed inset-0 bg-black/50 z-[110] flex items-center justify-center p-4 print:hidden"
+                    onClick={() => setCopyPreviewOpen(false)}
+                >
+                    <div
+                        className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                            <div>
+                                <h4 className="font-semibold text-slate-800">ข้อความประวัติการรักษา (UTF-8)</h4>
+                                <p className="text-xs text-slate-500">ตรวจสอบข้อความหรือกด Ctrl+C / Cmd+C เพื่อคัดลอกด้วยตนเอง</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setCopyPreviewOpen(false)}
+                                className="text-slate-400 hover:text-slate-600 text-xl leading-none px-1"
+                                aria-label="ปิด"
+                            >
+                                &times;
+                            </button>
+                        </div>
+                        <div className="p-4 flex-1 overflow-hidden">
+                            <textarea
+                                ref={copyPreviewTextareaRef}
+                                value={copyPreviewText}
+                                readOnly
+                                lang="th"
+                                dir="ltr"
+                                onFocus={(e) => e.currentTarget.select()}
+                                className="w-full h-[55vh] min-h-[260px] p-3 text-xs sm:text-sm leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-sans resize-none"
+                            />
+                        </div>
+                        <div className="px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2 bg-slate-50/70">
+                            <button
+                                type="button"
+                                onClick={() => setCopyPreviewOpen(false)}
+                                className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100"
+                            >
+                                ปิด
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleCopyFromModal}
+                                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                            >
+                                {copiedTimeline ? <CheckIcon className="w-3.5 h-3.5" /> : <CopyIcon className="w-3.5 h-3.5" />}
+                                {copiedTimeline ? 'คัดลอกแล้ว' : 'คัดลอกข้อความ'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Native Browser Print View (hidden on screen) */}
             <div className="hidden print:block">{renderTimelinePrintPages(false)}</div>
